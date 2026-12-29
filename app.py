@@ -303,7 +303,6 @@ def standardize_vendor_master(df_m):
     df_m = df_m.copy()
     df_m.columns = [str(c).strip() for c in df_m.columns]
 
-    # 업체명 컬럼 자동 탐색 (없으면 첫 번째 열을 업체명으로 사용)
     if "업체명" not in df_m.columns:
         found_v_col = None
         for cand in ("외부생산업체명", "제조원", "제조업체", "제조사", "생산처", "거래처명", "협력업체명", "업체", "상호", "상호명"):
@@ -317,7 +316,6 @@ def standardize_vendor_master(df_m):
         else:
             df_m["업체명"] = ""
 
-    # 참고용 생산제품명 컬럼 탐색
     if "생산제품명" not in df_m.columns:
         found_p_col = None
         for cand in ("생산제품명(선택)", "제품명", "품목명", "완제품명", "상품명", "품명"):
@@ -596,6 +594,7 @@ def render_checkbox_confirm_selector(
     """
     버튼 클릭 시 체크박스 창이 열리며, 연속으로 체크해도 끊김이 없고
     [✅ 확인 (선택 적용)] 클릭 시 한 번에 반영되는 체크박스 폼 선택기입니다.
+    버전 키(sel_ver) 동기화를 통해 '해당없음' <-> 일반 알레르기 전환 시 이전 체크 상태가 남지 않습니다.
     """
     st.markdown(f"**{title_label}**", help=help_text if help_text else None)
 
@@ -610,6 +609,10 @@ def render_checkbox_confirm_selector(
         btn_text = f"✅ {len(current_selected)}종 선택됨: {preview}"
 
     updated_selection = list(current_selected)
+    ver_key = f"sel_ver_{key_prefix}"
+    cur_ver = int(st.session_state.get(ver_key, 0))
+    form_ver = int(st.session_state.get("form_ver", 0))
+    scoped_prefix = f"{key_prefix}_fv{form_ver}_sv{cur_ver}"
 
     container_ctx = (
         st.popover(btn_text, use_container_width=True)
@@ -618,14 +621,16 @@ def render_checkbox_confirm_selector(
     )
 
     with container_ctx:
-        with st.form(key=f"chk_form_{key_prefix}", border=False):
+        with st.form(key=f"chk_form_{scoped_prefix}", border=False):
             st.caption("💡 해당 항목을 모두 체크한 뒤 아래 **[✅ 확인 (선택 적용)]** 버튼을 눌러주세요.")
 
             is_none_default = (none_option_label in current_selected)
+            prev_real_selected = [opt for opt in options if opt != none_option_label and opt in current_selected]
+
             none_checked = st.checkbox(
                 none_option_label,
                 value=is_none_default,
-                key=f"chk_{key_prefix}_none"
+                key=f"chk_{scoped_prefix}_none"
             )
             st.markdown("<hr style='margin: 6px 0 10px 0; border-top: 1px solid #eee;'>", unsafe_allow_html=True)
 
@@ -637,7 +642,7 @@ def render_checkbox_confirm_selector(
                     checked_real_map[opt_name] = st.checkbox(
                         opt_name,
                         value=(opt_name in current_selected),
-                        key=f"chk_{key_prefix}_{idx_opt}"
+                        key=f"chk_{scoped_prefix}_{idx_opt}"
                     )
 
             st.markdown("<div style='margin-top: 8px;'></div>", unsafe_allow_html=True)
@@ -651,13 +656,21 @@ def render_checkbox_confirm_selector(
                 picked_real = [opt for opt in real_items if checked_real_map.get(opt, False)]
                 if picked_real and none_checked:
                     if is_none_default:
+                        # 기존에 '해당없음'이었는데 일반 물질을 새로 체크한 경우 -> '해당없음' 자동 해제 후 일반 물질 적용
                         updated_selection = picked_real
+                    elif prev_real_selected and set(picked_real).issubset(set(prev_real_selected)):
+                        # 기존에 일반 물질이 선택되어 있었는데 '해당없음'을 새로 체크한 경우 -> 일반 물질 자동 해제 후 '해당없음' 적용
+                        updated_selection = [none_option_label]
                     else:
-                        updated_selection = [none_option_label] + picked_real
+                        # 아무것도 없던 상태에서 동시에 둘 다 새로 체크한 경우에도 실제 체크한 알레르기 물질 우선 적용 (중복 에러 방지)
+                        updated_selection = picked_real
                 elif none_checked:
                     updated_selection = [none_option_label]
                 else:
                     updated_selection = picked_real
+
+                # 확인 클릭 시 내부 체크박스 버전을 올려 다음 렌더링에서 확정된 목록과 체크박스가 100% 일치하도록 동기화
+                st.session_state[ver_key] = cur_ver + 1
 
     st.caption(render_allergen_badge_summary(updated_selection))
     return updated_selection, (updated_selection != list(current_selected))
@@ -719,6 +732,11 @@ if not is_admin:
     # ----------------------------------------------------
     st.title("🏭 외부생산업체 신규 알레르기(4종) 및 제품별 표시사항 등록 시스템")
 
+    # 직전 제출 완료 메시지가 있으면 최상단에 명확히 표시하고 빈 폼을 유지
+    if st.session_state.get("submit_success_msg"):
+        st.success(st.session_state.pop("submit_success_msg"))
+        st.balloons()
+
     st.markdown("""
     <div style="background-color: #f0f7ff; padding: 16px 18px; border-radius: 8px; border-left: 5px solid #0056b3; margin-bottom: 20px; line-height: 1.6;">
     <strong>📢 [안내] 신규 알레르기 유발물질 4종 추가에 따른 외부생산 완제품 표시사항 조사</strong><br>
@@ -728,6 +746,8 @@ if not is_admin:
     """, unsafe_allow_html=True)
 
     # 세션 상태 초기화
+    if "form_ver" not in st.session_state:
+        st.session_state.form_ver = 0
     if "item_count" not in st.session_state:
         st.session_state.item_count = 1
     if "oem_vendor_name" not in st.session_state:
@@ -749,6 +769,8 @@ if not is_admin:
     if "oem_items" not in st.session_state:
         st.session_state.oem_items = [{} for _ in range(100)]
 
+    fv = int(st.session_state.form_ver)
+
     def save_item_field(idx, key, val):
         st.session_state.oem_items[idx][key] = val
 
@@ -761,21 +783,23 @@ if not is_admin:
         )
         new_phrase = build_standard_cross_phrase(comp)
         st.session_state.cross_final_phrase = new_phrase
-        st.session_state["cross_phrase_widget"] = new_phrase
+        st.session_state[f"cross_phrase_widget_v{fv}"] = new_phrase
 
     def on_progress_status_change():
-        """진행 상태 라디오/드롭다운 변경 시 '해당없음'이면 자동 문구를 채우고, 변경 진행/검토 중이면 직접 적을 수 있게 비워줍니다."""
-        sel_st = st.session_state.get("progress_status_widget", PROGRESS_STATUS_OPTIONS[0])
+        """진행 상태 변경 시 '해당없음'이면 자동 문구를 채우고, 변경 진행/검토 중이면 직접 적을 수 있게 비워줍니다."""
+        sel_st = st.session_state.get(f"progress_status_widget_v{fv}", PROGRESS_STATUS_OPTIONS[0])
         st.session_state.factory_progress_status = sel_st
         if sel_st.startswith("해당없음"):
             st.session_state.factory_detail_plan = DEFAULT_NO_CHANGE_PLAN
-            st.session_state["detail_plan_widget"] = DEFAULT_NO_CHANGE_PLAN
+            st.session_state[f"detail_plan_widget_v{fv}"] = DEFAULT_NO_CHANGE_PLAN
         else:
             if st.session_state.factory_detail_plan == DEFAULT_NO_CHANGE_PLAN:
                 st.session_state.factory_detail_plan = ""
-                st.session_state["detail_plan_widget"] = ""
+                st.session_state[f"detail_plan_widget_v{fv}"] = ""
 
     def reset_all_form():
+        """폼 버전(form_ver)을 증가시켜 이미 렌더링된 위젯 키 충돌 없이 전체 입력칸을 깨끗하게 초기화합니다."""
+        st.session_state.form_ver = int(st.session_state.get("form_ver", 0)) + 1
         st.session_state.item_count = 1
         st.session_state.oem_vendor_name = ""
         st.session_state.factory_new4_items = []
@@ -786,9 +810,6 @@ if not is_admin:
         st.session_state.cross_3_rem = []
         st.session_state.cross_final_phrase = ""
         st.session_state.oem_items = [{} for _ in range(100)]
-        for k in list(st.session_state.keys()):
-            if k.startswith(("p_name_", "p_type_", "p_ing_", "chk_", "cross_phrase_widget", "progress_status_widget", "detail_plan_widget")):
-                del st.session_state[k]
 
     # ----------------------------------------------------
     # STEP 1: 외부 생산업체 정보 및 신규 알레르기 4종 진행 계획 (객관식 + 1줄 메모)
@@ -799,7 +820,8 @@ if not is_admin:
         vendor_name = st.text_input(
             "🏢 외부 생산업체명 (사업자등록증 / 표시사항 제조원명 기준, 필수)",
             value=st.session_state.oem_vendor_name,
-            placeholder="예: ㈜OO식품"
+            placeholder="예: ㈜OO식품",
+            key=f"vendor_name_widget_v{fv}"
         )
         st.session_state.oem_vendor_name = vendor_name
 
@@ -814,13 +836,17 @@ if not is_admin:
         )
         if changed_f4:
             st.session_state.factory_new4_items = factory_new4
-            # 실제 신규 4종 물질을 선택했는데 진행 상태가 '해당없음'으로 되어 있으면 '변경 진행 중'으로 자동 전환 보조
             if any("해당없음" not in str(x) for x in factory_new4) and st.session_state.factory_progress_status.startswith("해당없음"):
                 st.session_state.factory_progress_status = PROGRESS_STATUS_OPTIONS[1]
-                st.session_state["progress_status_widget"] = PROGRESS_STATUS_OPTIONS[1]
+                st.session_state[f"progress_status_widget_v{fv}"] = PROGRESS_STATUS_OPTIONS[1]
                 if st.session_state.factory_detail_plan == DEFAULT_NO_CHANGE_PLAN:
                     st.session_state.factory_detail_plan = ""
-                    st.session_state["detail_plan_widget"] = ""
+                    st.session_state[f"detail_plan_widget_v{fv}"] = ""
+            elif all("해당없음" in str(x) for x in factory_new4):
+                st.session_state.factory_progress_status = PROGRESS_STATUS_OPTIONS[0]
+                st.session_state[f"progress_status_widget_v{fv}"] = PROGRESS_STATUS_OPTIONS[0]
+                st.session_state.factory_detail_plan = DEFAULT_NO_CHANGE_PLAN
+                st.session_state[f"detail_plan_widget_v{fv}"] = DEFAULT_NO_CHANGE_PLAN
             st.rerun()
 
     with col_v2:
@@ -833,7 +859,7 @@ if not is_admin:
             "📌 신규 4종 관련 귀사 표시사항 변경 진행 상태 (선택, 필수)",
             options=PROGRESS_STATUS_OPTIONS,
             index=cur_st_idx,
-            key="progress_status_widget",
+            key=f"progress_status_widget_v{fv}",
             on_change=on_progress_status_change
         )
         st.session_state.factory_progress_status = progress_status
@@ -841,7 +867,7 @@ if not is_admin:
         detail_plan = st.text_input(
             "🗓️ 세부 진행 계획 또는 포장재 적용 예정 시기 (1줄 요약, 필수)",
             value=st.session_state.factory_detail_plan,
-            key="detail_plan_widget",
+            key=f"detail_plan_widget_v{fv}",
             placeholder="예: 2027년 상반기 포장재 발주분부터 혼입문구에 '참깨, 아몬드' 추가 반영 예정"
         )
         st.session_state.factory_detail_plan = detail_plan
@@ -864,7 +890,7 @@ if not is_admin:
             key_prefix="cross_1_old",
             none_option_label=CROSS_NONE_OPTION,
             grid_cols=2,
-            help="현재 포장지 혼입문구에 표기 중인 기존 알레르기 항목을 모두 체크한 뒤 [확인]을 누르세요."
+            help_text="현재 포장지 혼입문구에 표기 중인 기존 알레르기 항목을 모두 체크한 뒤 [확인]을 누르세요."
         )
         if changed_c1:
             st.session_state.cross_1_old = cross_old
@@ -879,7 +905,7 @@ if not is_admin:
             key_prefix="cross_2_add",
             none_option_label=CROSS_NONE_OPTION,
             grid_cols=2,
-            help="신규 알레르기 4종(참깨, 들깨, 아몬드, 캐슈넛) 중 혼입문구에 새로 추가하는 항목만 체크한 뒤 [확인]을 누르세요."
+            help_text="신규 알레르기 4종(참깨, 들깨, 아몬드, 캐슈넛) 중 혼입문구에 새로 추가하는 항목만 체크한 뒤 [확인]을 누르세요."
         )
         if changed_c2:
             st.session_state.cross_2_add = cross_add
@@ -894,7 +920,7 @@ if not is_admin:
             key_prefix="cross_3_rem",
             none_option_label=CROSS_NONE_OPTION,
             grid_cols=2,
-            help="원료 단종·라인 분리 등으로 이번 변경과 함께 기존 혼입문구에서 삭제(제거)하는 항목이 있으면 체크하세요. 없으면 '해당없음'을 선택하세요."
+            help_text="원료 단종·라인 분리 등으로 이번 변경과 함께 기존 혼입문구에서 삭제(제거)하는 항목이 있으면 체크하세요. 없으면 '해당없음'을 선택하세요."
         )
         if changed_c3:
             st.session_state.cross_3_rem = cross_rem
@@ -921,7 +947,7 @@ if not is_admin:
         "📌 최종 공통 혼입 표시문구 (위 선택에 따라 자동 입력됨 · 자사 표기 문구가 다를 경우에만 수정하세요)",
         value=st.session_state.cross_final_phrase,
         height=76,
-        key="cross_phrase_widget",
+        key=f"cross_phrase_widget_v{fv}",
         placeholder="위 1·2·3번 항목을 선택하고 [확인]을 누르면 표준 혼입문구가 자동으로 채워집니다."
     )
     st.session_state.cross_final_phrase = cross_final_text
@@ -938,7 +964,8 @@ if not is_admin:
             "귀사에서 생산 중인 연세유업 제품 개수를 입력하세요",
             min_value=1,
             value=int(st.session_state.item_count),
-            step=1
+            step=1,
+            key=f"item_count_widget_v{fv}_{st.session_state.item_count}"
         )
     with col_num2:
         st.markdown("<div style='margin-top: 28px;'></div>", unsafe_allow_html=True)
@@ -965,7 +992,7 @@ if not is_admin:
                 "🏷️ 제품명 (실제 포장지 한글표시사항에 표기되는 제품명, 필수)",
                 value=cur_item.get("name", ""),
                 placeholder="예: 연세 고소한 아몬드 & 검은콩 두유 190mL",
-                key=f"p_name_{i}"
+                key=f"p_name_{i}_v{fv}"
             )
             save_item_field(i, "name", p_name)
 
@@ -977,7 +1004,7 @@ if not is_admin:
                 "🥛 식품유형 (타이핑하여 검색 가능, 필수)",
                 options=FOOD_TYPES,
                 index=default_t_idx,
-                key=f"p_type_{i}"
+                key=f"p_type_{i}_v{fv}"
             )
             save_item_field(i, "type", p_type)
 
@@ -988,7 +1015,7 @@ if not is_admin:
                 value=cur_item.get("ingredients", ""),
                 height=145,
                 placeholder="포장지 한글표시사항의 '원재료명' 칸에 실제로 표시하는 내용을 그대로 기재해 주세요.",
-                key=f"p_ing_{i}"
+                key=f"p_ing_{i}_v{fv}"
             )
             save_item_field(i, "ingredients", p_ingredients)
 
@@ -1104,6 +1131,7 @@ if not is_admin:
                 has_err = True
 
         if not has_err:
+            submitted_vendor = vendor_name.strip()
             now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             f_new4_str = format_allergen_list(st.session_state.factory_new4_items)
             c1_str = format_allergen_list(st.session_state.cross_1_old)
@@ -1118,7 +1146,7 @@ if not is_admin:
                 # I:제품명, J:식품유형, K:원재료명(표시사항),
                 # L:기존알레르기_함유, M:신규알레르기_함유, N:최종알레르기_함유표시, O:제출일시
                 rows_to_append.append([
-                    vendor_name.strip(),
+                    submitted_vendor,
                     f_new4_str,
                     progress_status,
                     detail_plan.strip(),
@@ -1139,10 +1167,12 @@ if not is_admin:
                 res = append_rows_to_sheet(rows_to_append)
 
             if res is True:
-                st.success(f"🎉 [{vendor_name.strip()}] 총 {len(rows_to_append)}개 제품의 표시사항 및 공통 혼입문구가 정상 제출되었습니다! 협조해 주셔서 감사합니다.")
                 load_submission_data.clear()
                 reset_all_form()
-                st.balloons()
+                st.session_state["submit_success_msg"] = (
+                    f"🎉 [{submitted_vendor}] 총 {len(rows_to_append)}개 제품의 표시사항 및 공통 혼입문구가 정상 제출되었습니다! 협조해 주셔서 감사합니다."
+                )
+                st.rerun()
             else:
                 st.error(f"⚠️ 시트 저장 중 오류가 발생했습니다: {res}")
 
@@ -1181,7 +1211,6 @@ else:
 
     # 제출 데이터를 동일 법인 단위로 클러스터링하여 업체별 요약 테이블 구성
     sub_vendor_summary_list = []
-    sub_row_to_rep_vendor = {}
 
     if not sub_df.empty:
         raw_sub_vendors = sub_df["외부생산업체명"].astype(str).str.strip().tolist()
@@ -1262,7 +1291,6 @@ else:
                     hide_index=True
                 )
         else:
-            # '외부업체 명단'의 동일 법인 통합 그룹핑
             m_raw_vendors = vendor_master_df["업체명"].tolist()
             unique_mv = list(dict.fromkeys([v for v in m_raw_vendors if v]))
             mv_parent = {i: i for i in range(len(unique_mv))}
@@ -1298,7 +1326,6 @@ else:
                 ref_notes = [n for n in dict.fromkeys(m_grp["비고"].tolist()) if n]
                 aliases_list = mv_aliases.get(m_rep, [m_rep])
 
-                # 제출 업체 중 매칭되는 법인 탐색 (정밀 일치 우선 -> 어근 일치 차선)
                 matched_rows = []
                 if not sub_vendor_summary_df.empty:
                     for _, s_row in sub_vendor_summary_df.iterrows():
@@ -1383,7 +1410,6 @@ else:
                         mime="text/csv"
                     )
 
-            # 명단 외 추가 제출 업체가 있을 경우 누락 없이 안내
             if not sub_vendor_summary_df.empty:
                 extra_sub_df = sub_vendor_summary_df[~sub_vendor_summary_df["외부생산업체명"].isin(matched_sub_rep_vendors)]
                 if not extra_sub_df.empty:

@@ -704,10 +704,10 @@ def smart_item_match_score(sub_name, master_name, vendor_name="", sub_food_type=
 
 
 # ==========================================
-# 4. 알레르기·혼입문구 계산 및 자동 검증 헬퍼
+# 4. 알레르기·혼입문구 계산 및 체크박스 팝오버 UI 헬퍼
 # ==========================================
 def format_allergen_list(selected_list):
-    """멀티셀렉트 리스트에서 '해당없음'을 정제하여 쉼표 구분 문자열로 변환합니다."""
+    """선택된 리스트에서 '해당없음'을 정제하여 쉼표 구분 문자열로 변환합니다."""
     if not selected_list:
         return "해당없음"
     cleaned = [
@@ -716,6 +716,99 @@ def format_allergen_list(selected_list):
         if str(x).strip() and "해당없음" not in str(x)
     ]
     return ", ".join(cleaned) if cleaned else "해당없음"
+
+
+def render_allergen_badge_summary(selected_list):
+    """확정된 알레르기 항목을 한눈에 보이도록 배지 형태의 요약 문자열로 반환합니다."""
+    if not selected_list:
+        return "⚪ 아직 선택되지 않음 (위 버튼을 눌러 체크 후 [확인]을 눌러주세요)"
+    if any("해당없음" in str(x) for x in selected_list):
+        return "🟩 **해당없음**"
+    return "🔴 **" + "**, **".join(str(x) for x in selected_list) + "**"
+
+
+def render_checkbox_confirm_selector(
+    title_label,
+    options,
+    current_selected,
+    key_prefix,
+    none_option_label,
+    grid_cols=2,
+    help_text=""
+):
+    """
+    드롭다운을 열면 옆에 체크박스가 나열되고, 연속으로 여러 개를 끊김 없이 체크한 뒤
+    [✅ 선택 확인 / 적용] 버튼을 눌렀을 때 한 번에 반영되는 체크박스 폼 선택기입니다.
+    """
+    st.markdown(f"**{title_label}**", help=help_text if help_text else None)
+
+    if not current_selected:
+        btn_text = "📋 클릭하여 항목 체크하기 (미선택)"
+    elif any("해당없음" in str(x) for x in current_selected):
+        btn_text = "🟩 해당없음 (변경하려면 클릭)"
+    else:
+        preview = ", ".join(str(x).split("(")[0] for x in current_selected[:4])
+        if len(current_selected) > 4:
+            preview += f" 외 {len(current_selected) - 4}건"
+        btn_text = f"✅ {len(current_selected)}종 선택됨: {preview}"
+
+    updated_selection = list(current_selected)
+
+    # Streamlit popover 지원 시 깔끔한 드롭다운 팝오버로 렌더링 (구버전 호환 fallback 포함)
+    container_ctx = (
+        st.popover(btn_text, use_container_width=True)
+        if hasattr(st, "popover")
+        else st.expander(btn_text, expanded=False)
+    )
+
+    with container_ctx:
+        # st.form 내부의 체크박스는 연속 클릭해도 서버 리런(끊김)이 전혀 발생하지 않으며,
+        # 하단의 [확인 / 적용] 버튼을 누를 때만 한 번에 적용됩니다.
+        with st.form(key=f"chk_form_{key_prefix}", border=False):
+            st.caption("💡 해당 항목을 모두 체크한 뒤 아래 **[✅ 확인 (선택 적용)]** 버튼을 눌러주세요.")
+
+            is_none_default = (none_option_label in current_selected)
+            none_checked = st.checkbox(
+                none_option_label,
+                value=is_none_default,
+                key=f"chk_{key_prefix}_none"
+            )
+            st.markdown("<hr style='margin: 6px 0 10px 0; border-top: 1px solid #eee;'>", unsafe_allow_html=True)
+
+            real_items = [opt for opt in options if opt != none_option_label]
+            cols = st.columns(max(1, grid_cols))
+            checked_real_map = {}
+            for idx_opt, opt_name in enumerate(real_items):
+                with cols[idx_opt % max(1, grid_cols)]:
+                    checked_real_map[opt_name] = st.checkbox(
+                        opt_name,
+                        value=(opt_name in current_selected),
+                        key=f"chk_{key_prefix}_{idx_opt}"
+                    )
+
+            st.markdown("<div style='margin-top: 8px;'></div>", unsafe_allow_html=True)
+            confirm_clicked = st.form_submit_button(
+                "✅ 확인 (선택 적용)",
+                type="primary",
+                use_container_width=True
+            )
+
+            if confirm_clicked:
+                picked_real = [opt for opt in real_items if checked_real_map.get(opt, False)]
+                if picked_real and none_checked:
+                    # 실제 알레르기 물질을 새로 체크한 경우 기존 '해당없음' 체크가 남아 있어도 실제 물질을 우선 적용
+                    if is_none_default:
+                        updated_selection = picked_real
+                    else:
+                        # 둘 다 동시에 새로 체크한 경우 중복 검증이 잡을 수 있도록 그대로 전달하되 안내 표시
+                        updated_selection = [none_option_label] + picked_real
+                elif none_checked:
+                    updated_selection = [none_option_label]
+                else:
+                    updated_selection = picked_real
+
+    st.caption(render_allergen_badge_summary(updated_selection))
+    return updated_selection, (updated_selection != list(current_selected))
 
 
 def parse_allergen_str_to_set(text):
@@ -1050,7 +1143,7 @@ if not is_admin:
         st.session_state.cross_final_phrase = ""
         st.session_state.oem_items = [{} for _ in range(100)]
         for k in list(st.session_state.keys()):
-            if k.startswith(("p_name_", "p_type_", "p_ing_", "p_oa_", "p_na_", "p_custom_cross_chk_", "p_custom_cross_txt_")):
+            if k.startswith(("p_name_", "p_type_", "p_ing_", "p_custom_cross_chk_", "p_custom_cross_txt_", "chk_")):
                 del st.session_state[k]
 
     # ----------------------------------------------------
@@ -1066,18 +1159,24 @@ if not is_admin:
         )
         st.session_state.oem_vendor_name = vendor_name
 
-        factory_new4 = st.multiselect(
-            "🚨 신규 4종(참깨·들깨·아몬드·캐슈넛) 중 귀사 제조시설 내 사용/추가되는 물질 선택 (필수)",
+        factory_new4, changed_f4 = render_checkbox_confirm_selector(
+            title_label="🚨 신규 4종(참깨·들깨·아몬드·캐슈넛) 중 귀사 제조시설 내 사용/추가 물질 (필수)",
             options=NEW_ALLERGENS,
-            default=st.session_state.factory_new4_items
+            current_selected=st.session_state.factory_new4_items,
+            key_prefix="factory_new4",
+            none_option_label=NONE_OPTION,
+            grid_cols=2,
+            help_text="신규 4종 중 귀사 공장에서 사용하거나 추가되는 항목을 모두 체크한 뒤 [확인]을 눌러주세요."
         )
-        st.session_state.factory_new4_items = factory_new4
+        if changed_f4:
+            st.session_state.factory_new4_items = factory_new4
+            st.rerun()
 
     with col_v2:
         factory_plan = st.text_area(
             "📋 신규 알레르기 4종 추가에 따른 귀사 변경·추가 적용 내역 (필수)",
             value=st.session_state.factory_change_plan,
-            height=132,
+            height=138,
             placeholder=(
                 "신규 4종 추가에 따라 귀사에서 어떤 항목을 추가·변경하시는지 구체적으로 적어주세요.\n"
                 "예1) 타사 제품에 아몬드·참깨 원료 사용 중으로 공통 혼입문구에 '아몬드, 참깨' 신규 추가 예정\n"
@@ -1089,40 +1188,59 @@ if not is_admin:
     st.markdown("<hr style='border:1px solid #e0e0e0'>", unsafe_allow_html=True)
 
     # ----------------------------------------------------
-    # STEP 2: 공장 공통 혼입(교차오염) 표시문구 (1.기존 / 2.신규 / 3.제거 — 1회 작성)
+    # STEP 2: 공장 공통 혼입(교차오염) 표시문구 (1.기존 / 2.신규 / 3.제거 — 체크박스 일괄 확인 방식)
     # ----------------------------------------------------
     st.markdown("### 2️⃣ 공통 알레르기 혼입 가능성 표시사항 (공통 1회 작성)")
-    st.caption("💡 귀사 제조시설에서 생산하는 연세유업 제품에 공통으로 들어가는 혼입 주의문구입니다. 변경 이력을 정확히 파악할 수 있도록 **[1. 기존 / 2. 신규 추가 / 3. 제거]**로 나누어 선택해 주세요.")
+    st.caption("💡 각 항목 버튼을 누르면 체크박스 목록이 열립니다. **해당 항목을 연속으로 모두 체크하신 뒤 [✅ 확인 (선택 적용)]을 누르면 끊김 없이 한 번에 반영됩니다.**")
 
     c_col1, c_col2, c_col3 = st.columns(3)
     with c_col1:
-        cross_old = st.multiselect(
-            "1. 기존 (현재 표시 중인 혼입 알레르기, 필수)",
+        cross_old, changed_c1 = render_checkbox_confirm_selector(
+            title_label="1. 기존 (현재 표시 중인 혼입 알레르기, 필수)",
             options=ALL_CROSS_ALLERGENS,
-            default=st.session_state.cross_1_old,
-            help="개정 전 현재 포장지 혼입문구에 표기하고 있는 알레르기 항목을 모두 선택하세요. 없으면 '해당없음'을 선택하세요."
+            current_selected=st.session_state.cross_1_old,
+            key_prefix="cross_1_old",
+            none_option_label=CROSS_NONE_OPTION,
+            grid_cols=2,
+            help_text="개정 전 현재 포장지 혼입문구에 표기하고 있는 알레르기 항목을 모두 체크한 뒤 [확인]을 누르세요."
         )
-        st.session_state.cross_1_old = cross_old
+        if changed_c1:
+            st.session_state.cross_1_old = cross_old
+            st.rerun()
 
     with c_col2:
-        cross_add = st.multiselect(
-            "2. 신규 (이번에 새로 추가하는 혼입 알레르기, 필수)",
+        cross_add, changed_c2 = render_checkbox_confirm_selector(
+            title_label="2. 신규 (이번에 새로 추가하는 혼입 알레르기, 필수)",
             options=ALL_CROSS_ALLERGENS,
-            default=st.session_state.cross_2_add,
-            help="신규 4종 도입 또는 라인 변경 등으로 이번 기회에 새로 추가하는 혼입 알레르기 항목을 선택하세요. 추가 항목이 없으면 '해당없음'을 선택하세요."
+            current_selected=st.session_state.cross_2_add,
+            key_prefix="cross_2_add",
+            none_option_label=CROSS_NONE_OPTION,
+            grid_cols=2,
+            help_text="신규 4종 도입 또는 라인 변경 등으로 이번에 새로 추가하는 혼입 알레르기 항목을 체크한 뒤 [확인]을 누르세요."
         )
-        st.session_state.cross_2_add = cross_add
+        if changed_c2:
+            st.session_state.cross_2_add = cross_add
+            st.rerun()
 
     with c_col3:
-        cross_rem = st.multiselect(
-            "3. 제거 (이번 변경·추가 시 없애는 혼입 알레르기, 필수)",
+        cross_rem, changed_c3 = render_checkbox_confirm_selector(
+            title_label="3. 제거 (이번 변경·추가 시 없애는 혼입 알레르기, 필수)",
             options=ALL_CROSS_ALLERGENS,
-            default=st.session_state.cross_3_rem,
-            help="라인 분리, 원료 단종 등으로 이번 변경과 함께 혼입문구에서 삭제(제거)하는 항목을 선택하세요. 제거 항목이 없으면 '해당없음'을 선택하세요."
+            current_selected=st.session_state.cross_3_rem,
+            key_prefix="cross_3_rem",
+            none_option_label=CROSS_NONE_OPTION,
+            grid_cols=2,
+            help_text="라인 분리, 원료 단종 등으로 이번 변경과 함께 혼입문구에서 삭제(제거)하는 항목을 체크한 뒤 [확인]을 누르세요."
         )
-        st.session_state.cross_3_rem = cross_rem
+        if changed_c3:
+            st.session_state.cross_3_rem = cross_rem
+            st.rerun()
 
-    computed_cross_items = compute_final_cross_allergens(cross_old, cross_add, cross_rem)
+    computed_cross_items = compute_final_cross_allergens(
+        st.session_state.cross_1_old,
+        st.session_state.cross_2_add,
+        st.session_state.cross_3_rem
+    )
     auto_phrase_preview = build_standard_cross_phrase(computed_cross_items)
 
     st.markdown(
@@ -1208,28 +1326,38 @@ if not is_admin:
             p_ingredients = st.text_area(
                 "📝 제품에 표시하는 원재료명 (포장지에 인쇄되는 원재료명 및 복합원재료 괄호 표기 전체, 필수)",
                 value=cur_item.get("ingredients", ""),
-                height=135,
+                height=145,
                 placeholder="포장지 한글표시사항의 '원재료명' 칸에 실제로 표시하는 내용을 축약 없이 그대로 기재해 주세요.",
                 key=f"p_ing_{i}"
             )
             save_item_field(i, "ingredients", p_ingredients)
 
         with p_col4:
-            p_old_alg = st.multiselect(
-                "⚠️ 기존 알레르기 함유 물질 (원재료 함유 기준, 필수)",
+            p_old_alg, changed_poa = render_checkbox_confirm_selector(
+                title_label="⚠️ 기존 알레르기 함유 물질 (원재료 함유 기준, 필수)",
                 options=OLD_ALLERGENS,
-                default=cur_item.get("old_alg", []),
-                key=f"p_oa_{i}"
+                current_selected=cur_item.get("old_alg", []),
+                key_prefix=f"prod_oa_{i}",
+                none_option_label=NONE_OPTION,
+                grid_cols=2,
+                help_text="이 제품 원재료에 직접 함유된 기존 알레르기 물질을 모두 체크한 뒤 [확인]을 눌러주세요."
             )
-            save_item_field(i, "old_alg", p_old_alg)
+            if changed_poa:
+                save_item_field(i, "old_alg", p_old_alg)
+                st.rerun()
 
-            p_new_alg = st.multiselect(
-                "🚨 신규 알레르기(4종) 함유 물질 (원재료 함유 기준, 필수)",
+            p_new_alg, changed_pna = render_checkbox_confirm_selector(
+                title_label="🚨 신규 알레르기(4종) 함유 물질 (원재료 함유 기준, 필수)",
                 options=NEW_ALLERGENS,
-                default=cur_item.get("new_alg", []),
-                key=f"p_na_{i}"
+                current_selected=cur_item.get("new_alg", []),
+                key_prefix=f"prod_na_{i}",
+                none_option_label=NONE_OPTION,
+                grid_cols=2,
+                help_text="이 제품 원재료에 직접 함유된 신규 4종(참깨·들깨·아몬드·캐슈넛)을 체크한 뒤 [확인]을 눌러주세요."
             )
-            save_item_field(i, "new_alg", p_new_alg)
+            if changed_pna:
+                save_item_field(i, "new_alg", p_new_alg)
+                st.rerun()
 
         auto_contain_str = build_combined_contain_display(p_old_alg, p_new_alg)
         st.caption(f"📌 **자동 조합된 이 제품의 알레르기 함유 표시:** `{auto_contain_str}`")
@@ -1242,7 +1370,7 @@ if not is_admin:
             if unselected_suspects:
                 st.warning(
                     f"💡 [작성 참고] 입력하신 원재료명에 **{', '.join(unselected_suspects)}** 관련 단어가 포함되어 있습니다. "
-                    f"실제 함유 대상인 경우 우측 알레르기 함유 칸에 빠짐없이 체크해 주세요."
+                    f"실제 함유 대상인 경우 우측 알레르기 함유 칸에서 체크 후 [확인]을 눌러주세요."
                 )
 
         # 예외 라인 개별 혼입문구 지원 (기본은 상단 공통 혼입문구 100% 자동 적용)
@@ -1291,10 +1419,10 @@ if not is_admin:
             st.error("❌ [1번 항목] 외부 생산업체명을 반드시 입력해 주세요.")
             has_err = True
 
-        if not factory_new4:
-            st.error("❌ [1번 항목] 신규 4종 중 귀사 제조시설 내 사용/추가되는 물질을 선택해 주세요. (없으면 '해당없음')")
+        if not st.session_state.factory_new4_items:
+            st.error("❌ [1번 항목] 신규 4종 중 귀사 제조시설 내 사용/추가되는 물질을 체크 후 [확인]을 눌러주세요. (없으면 '해당없음')")
             has_err = True
-        elif NONE_OPTION in factory_new4 and len(factory_new4) > 1:
+        elif NONE_OPTION in st.session_state.factory_new4_items and len(st.session_state.factory_new4_items) > 1:
             st.error("❌ [1번 항목] 신규 4종 선택에서 '해당없음'과 실제 알레르기 물질을 동시에 선택할 수 없습니다.")
             has_err = True
 
@@ -1303,20 +1431,20 @@ if not is_admin:
             has_err = True
 
         for label_nm, sel_vals in [
-            ("1. 기존 혼입 항목", cross_old),
-            ("2. 신규 추가 혼입 항목", cross_add),
-            ("3. 제거 혼입 항목", cross_rem)
+            ("1. 기존 혼입 항목", st.session_state.cross_1_old),
+            ("2. 신규 추가 혼입 항목", st.session_state.cross_2_add),
+            ("3. 제거 혼입 항목", st.session_state.cross_3_rem)
         ]:
             if not sel_vals:
-                st.error(f"❌ [2번 공통 혼입문구] '{label_nm}'을 선택해 주세요. (없으면 '해당없음' 선택)")
+                st.error(f"❌ [2번 공통 혼입문구] '{label_nm}' 버튼을 열어 항목 체크 후 [확인]을 눌러주세요. (없으면 '해당없음' 선택)")
                 has_err = True
             elif CROSS_NONE_OPTION in sel_vals and len(sel_vals) > 1:
                 st.error(f"❌ [2번 공통 혼입문구] '{label_nm}'에서 '해당없음'과 다른 알레르기 물질을 중복 선택할 수 없습니다.")
                 has_err = True
 
         overlap_add_rem = (
-            {x for x in cross_add if "해당없음" not in str(x)} &
-            {x for x in cross_rem if "해당없음" not in str(x)}
+            {x for x in st.session_state.cross_2_add if "해당없음" not in str(x)} &
+            {x for x in st.session_state.cross_3_rem if "해당없음" not in str(x)}
         )
         if overlap_add_rem:
             st.error(f"❌ [2번 공통 혼입문구] 동일 물질({', '.join(overlap_add_rem)})을 '2. 신규 추가'와 '3. 제거'에 동시에 선택할 수 없습니다.")
@@ -1333,14 +1461,14 @@ if not is_admin:
                 has_err = True
 
             if not item["old_alg"]:
-                st.error(f"❌ [생산 제품 {idx + 1}] 기존 알레르기 함유 여부를 선택해 주세요. (없으면 '해당없음')")
+                st.error(f"❌ [생산 제품 {idx + 1}] 기존 알레르기 함유 여부를 체크 후 [확인]을 눌러주세요. (없으면 '해당없음')")
                 has_err = True
             elif NONE_OPTION in item["old_alg"] and len(item["old_alg"]) > 1:
                 st.error(f"❌ [생산 제품 {idx + 1}] 기존 알레르기에서 '해당없음'과 다른 물질을 중복 선택할 수 없습니다.")
                 has_err = True
 
             if not item["new_alg"]:
-                st.error(f"❌ [생산 제품 {idx + 1}] 신규 알레르기(4종) 함유 여부를 선택해 주세요. (없으면 '해당없음')")
+                st.error(f"❌ [생산 제품 {idx + 1}] 신규 알레르기(4종) 함유 여부를 체크 후 [확인]을 눌러주세요. (없으면 '해당없음')")
                 has_err = True
             elif NONE_OPTION in item["new_alg"] and len(item["new_alg"]) > 1:
                 st.error(f"❌ [생산 제품 {idx + 1}] 신규 알레르기(4종)에서 '해당없음'과 다른 물질을 중복 선택할 수 없습니다.")
@@ -1352,19 +1480,13 @@ if not is_admin:
 
         if not has_err:
             now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            factory_change_combined = f"[신규4종 해당: {format_allergen_list(factory_new4)}] {factory_plan.strip()}"
-            c1_str = format_allergen_list(cross_old)
-            c2_str = format_allergen_list(cross_add)
-            c3_str = format_allergen_list(cross_rem)
+            factory_change_combined = f"[신규4종 해당: {format_allergen_list(st.session_state.factory_new4_items)}] {factory_plan.strip()}"
+            c1_str = format_allergen_list(st.session_state.cross_1_old)
+            c2_str = format_allergen_list(st.session_state.cross_2_add)
+            c3_str = format_allergen_list(st.session_state.cross_3_rem)
 
             rows_to_append = []
             for item in items_payload:
-                # 구글 시트 '제출내역' A~P열 순서:
-                # A:제품코드, B:외부생산업체명, C:신규4종_공장변경내역,
-                # D:공통혼입_1기존, E:공통혼입_2신규추가, F:공통혼입_3제거, G:공통혼입_최종표기문구,
-                # H:제품명, I:식품유형, J:원재료명(표시사항),
-                # K:기존알레르기_함유, L:신규알레르기_함유, M:최종알레르기_함유표시,
-                # N:제출일시, O:검증상태, P:검증메모
                 rows_to_append.append([
                     "",
                     vendor_name.strip(),

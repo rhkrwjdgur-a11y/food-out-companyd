@@ -480,7 +480,7 @@ def is_same_company(vendor_input, master_vendor, allow_stem=True):
 
 
 # ==========================================
-# 4. 알레르기·혼입문구 자동 계산 및 체크박스 전용 테두리 CSS / 헬퍼
+# 4. 알레르기·혼입문구 자동 계산 및 체크박스 칸 전용 파스텔 음영·테두리 CSS / 헬퍼
 # ==========================================
 def make_checkbox_card_container(key=None):
     """체크박스 박스(border=True)만 개별 타겟팅할 수 있도록 컨테이너를 생성합니다."""
@@ -500,29 +500,42 @@ def make_checkbox_card_container(key=None):
 
 def inject_checkbox_border_css():
     """
-    외부 레이아웃이나 섹션에는 어떠한 배경색·외곽선도 입히지 않고,
-    오직 알레르기 체크박스 박스(algbox_*) 자체의 테두리만:
-      - 미체크 시: 주황색(#f97316) 2px 테두리
-      - 1개 이상 체크 시: 기본 회색(rgba(49, 51, 63, 0.2)) 1px 테두리
-    로 실시간 전환합니다.
+    외부 레이아웃이나 섹션에는 어떠한 외곽선도 입히지 않고,
+    오직 테두리가 쳐진 알레르기 체크박스 칸(algbox_*) 자체에만:
+      - 상단 혼입 알레르기 칸(c1, c2): 은은한 파스텔 연노랑(#fefce8) 배경 음영
+      - 하단 제품별 함유 알레르기 칸(p_ca, p_na): 은은한 파스텔 연파랑(#eff6ff) 배경 음영
+      - 미체크 시: 주황색(#f97316) 2px 테두리 -> 1개 이상 체크 시: 기본 회색 1px 테두리
+    를 적용합니다.
     """
     st.markdown(
         """
         <style>
-        /* 알레르기 체크박스 박스만 정확히 타겟팅 (부모/외곽 컨테이너 매칭 차단) */
+        /* 1) 알레르기 체크박스 칸 공통 테두리 — 미체크 시 주황색 2px */
         div[class*="st-key-algbox_"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *),
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-chk-box-anchor):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])) {
             border: 2px solid #f97316 !important;
             border-radius: 0.5rem !important;
-            transition: border-color 0.15s ease !important;
+            transition: border-color 0.15s ease, background-color 0.15s ease !important;
         }
 
-        /* 박스 안의 체크박스가 1개 이상 체크되면 즉시 기본 회색 1px 테두리로 복귀 */
+        /* 2) 상단 공통 혼입 체크박스 칸 전용: 눈이 편안한 파스텔 연노랑(#fefce8) 배경 */
+        div[class*="st-key-algbox_c"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *),
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-tone-yellow):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])) {
+            background-color: #fefce8 !important;
+        }
+
+        /* 3) 하단 제품별 함유 체크박스 칸 전용: 눈이 편안한 파스텔 연파랑(#eff6ff) 배경 */
+        div[class*="st-key-algbox_p_"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *),
+        div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-tone-blue):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])) {
+            background-color: #eff6ff !important;
+        }
+
+        /* 4) 박스 안의 체크박스가 1개 이상 체크되면 즉시 기본 회색 1px 테두리로 복귀 (배경 파스텔 음영은 유지) */
         div[class*="st-key-algbox_"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *):has(input[type="checkbox"]:checked),
         div[class*="st-key-algbox_"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *):has([aria-checked="true"]),
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-chk-box-anchor):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])):has(input[type="checkbox"]:checked),
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-chk-box-anchor):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])):has([aria-checked="true"]) {
-            border: 1px solid rgba(49, 51, 63, 0.2) !important;
+            border: 1px solid rgba(49, 51, 63, 0.22) !important;
         }
 
         .alg-hidden-anchor {
@@ -597,17 +610,22 @@ def render_inline_checkbox_box(
     key_prefix,
     none_option_label,
     grid_cols=3,
-    subtitle=""
+    subtitle="",
+    box_tone="yellow"
 ):
     """
     접힌 드롭다운 없이 화면에 모든 알레르기 체크박스를 한눈에 펼쳐 보여주는 컴포넌트입니다.
-    미체크 상태일 때만 이 박스의 테두리가 주황색(2px)이며, 1개 이상 체크하는 즉시 기본 회색 테두리로 바뀝니다.
+    박스 내부에는 은은한 파스텔 음영(상단 혼입=연노랑, 하단 함유=연파랑)이 깔리며,
+    미체크 상태일 때는 테두리가 주황색(2px), 1개 이상 체크하는 즉시 기본 회색 테두리로 바뀝니다.
     """
+    tone_cls = "alg-tone-blue" if box_tone == "blue" else "alg-tone-yellow"
+    divider_color = "rgba(30, 58, 138, 0.12)" if box_tone == "blue" else "rgba(120, 53, 15, 0.12)"
+
     box = make_checkbox_card_container(key=f"algbox_{key_prefix}")
     checked_results = []
     with box:
         st.markdown(
-            f'<span class="alg-chk-box-anchor alg-hidden-anchor"></span>**{title_label}**',
+            f'<span class="alg-chk-box-anchor {tone_cls} alg-hidden-anchor"></span>**{title_label}**',
             unsafe_allow_html=True
         )
         if subtitle:
@@ -621,7 +639,10 @@ def render_inline_checkbox_box(
         if none_val:
             checked_results.append(none_option_label)
 
-        st.markdown("<hr style='margin: 4px 0 8px 0; border-top: 1px solid #e9ecef;'>", unsafe_allow_html=True)
+        st.markdown(
+            f"<hr style='margin: 4px 0 8px 0; border: 0; border-top: 1px solid {divider_color};'>",
+            unsafe_allow_html=True
+        )
 
         real_items = [opt for opt in options if opt != none_option_label]
         cols = st.columns(max(1, grid_cols))
@@ -689,8 +710,8 @@ if not is_admin:
     <strong>📢 [안내] 신규 알레르기 유발물질 4종 추가에 따른 외부생산 완제품 알레르기 표시사항 조사</strong><br>
     식약처 표시기준 개정에 따라 알레르기 유발물질 의무 표시 대상이 현행 22종에서 <strong>신규 4종(참깨, 들깨, 아몬드, 캐슈넛)을 포함한 26종</strong>으로 확대됩니다.<br>
     연세유업에 완제품을 생산·납품하시는 협력업체(제조원)에서는 아래 두 항목의 차이를 확인하신 후 체크하여 하단의 <strong>[작성한 내용 제출하기]</strong> 버튼을 눌러주시기 바랍니다.<br>
-    &nbsp;&nbsp;• <strong>1번 상단</strong> : <span style="background-color:#fef08a; color:#78350f; font-weight:700; padding:1px 6px; border-radius:3px;">귀사 공장 제조시설 전체 기준 공통 혼입문구 표시사항</span> (<em>"같은 제조시설에서 제조"</em> 주의문구용 · 공통 1회 체크)<br>
-    &nbsp;&nbsp;• <strong>2번 하단</strong> : <span style="background-color:#dbeafe; color:#1e3a8a; font-weight:700; padding:1px 6px; border-radius:3px;">당사 납품 개별 제품에 직접 들어가는 알레르기 함유 물질</span> (<em>"OO 함유"</em> 표시용 · 제품마다 각각 체크)<br>
+    &nbsp;&nbsp;• <strong>1번 상단 (연노랑 체크칸)</strong> : <span style="background-color:#fef08a; color:#78350f; font-weight:700; padding:1px 6px; border-radius:3px;">귀사 공장 제조시설 전체 기준 공통 혼입문구 표시사항</span> (<em>"같은 제조시설에서 제조"</em> 주의문구용 · 공통 1회 체크)<br>
+    &nbsp;&nbsp;• <strong>2번 하단 (연파랑 체크칸)</strong> : <span style="background-color:#dbeafe; color:#1e3a8a; font-weight:700; padding:1px 6px; border-radius:3px;">당사 납품 개별 제품에 직접 들어가는 알레르기 함유 물질</span> (<em>"OO 함유"</em> 표시용 · 제품마다 각각 체크)<br>
     &nbsp;&nbsp;※ 아직 체크하지 않은 알레르기 박스는 <strong style="color:#ea580c;">주황색 테두리</strong>로 표시되며, 1개 이상 체크하시면 기본 회색 테두리로 바뀝니다.
     </div>
     """, unsafe_allow_html=True)
@@ -734,7 +755,7 @@ if not is_admin:
     with st.form(key=f"oem_batch_form_v{fv}", border=False):
 
         # ====================================================
-        # 1️⃣ 업체명 + 취급 알레르기 혼입문구 표시사항 (글자에만 노란 형광펜 음영 적용)
+        # 1️⃣ 업체명 + 취급 알레르기 혼입문구 표시사항 (체크박스 칸 내부만 은은한 연노랑 음영)
         # ====================================================
         st.markdown("### 1️⃣ 외부 생산업체 정보 및 취급 알레르기 혼입문구 표시사항 (공통 1회 작성)")
 
@@ -768,7 +789,8 @@ if not is_admin:
                 key_prefix=f"c1_v{fv}",
                 none_option_label=CROSS_NONE_OPTION,
                 grid_cols=3,
-                subtitle="단종·제거된 물질은 제외하고, 현재 귀사 최신 기준으로 혼입 표시하는 항목만 체크하세요."
+                subtitle="단종·제거된 물질은 제외하고, 현재 귀사 최신 기준으로 혼입 표시하는 항목만 체크하세요.",
+                box_tone="yellow"
             )
 
         with c_col2:
@@ -779,7 +801,8 @@ if not is_admin:
                 key_prefix=f"c2_v{fv}",
                 none_option_label=CROSS_NONE_OPTION,
                 grid_cols=1,
-                subtitle="이번에 혼입문구에 새로 추가하는 신규 4종을 체크하세요."
+                subtitle="이번에 혼입문구에 새로 추가하는 신규 4종을 체크하세요.",
+                box_tone="yellow"
             )
 
         preview_col1, preview_col2 = st.columns([3, 7])
@@ -812,7 +835,7 @@ if not is_admin:
         st.markdown("<hr style='border:2px solid #ddd'>", unsafe_allow_html=True)
 
         # ====================================================
-        # 2️⃣ 납품(위탁생산) 제품 개수 설정 및 제품별 알레르기 함유 입력 (글자에만 파란 형광펜 음영 적용)
+        # 2️⃣ 납품(위탁생산) 제품 개수 설정 및 제품별 알레르기 함유 입력 (체크박스 칸 내부만 은은한 연파랑 음영)
         # ====================================================
         st.markdown(
             """
@@ -887,7 +910,8 @@ if not is_admin:
                     key_prefix=f"p_ca_{i}_v{fv}",
                     none_option_label=NONE_OPTION,
                     grid_cols=4,
-                    subtitle="이 제품에 원재료로 직접 함유되어 'OO 함유'로 표시하는 현행 22종을 모두 체크하세요."
+                    subtitle="이 제품에 원재료로 직접 함유되어 'OO 함유'로 표시하는 현행 22종을 모두 체크하세요.",
+                    box_tone="blue"
                 )
             with p_alg_col2:
                 p_new_sel = render_inline_checkbox_box(
@@ -897,7 +921,8 @@ if not is_admin:
                     key_prefix=f"p_na_{i}_v{fv}",
                     none_option_label=NONE_OPTION,
                     grid_cols=2,
-                    subtitle="이 제품에 원재료로 직접 함유된 신규 4종 항목을 체크하세요."
+                    subtitle="이 제품에 원재료로 직접 함유된 신규 4종 항목을 체크하세요.",
+                    box_tone="blue"
                 )
 
             products_collected.append({

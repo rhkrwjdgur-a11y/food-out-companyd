@@ -564,10 +564,10 @@ def inject_input_highlight_css():
 
         /* =========================================================
            [B] 식품유형 선택칸 (index=None, placeholder='선택하세요 (검색 가능)')
-           미선택 시에는 clear(×) 아이콘(2번째 svg)과 선택값(div[value])이 없으므로 연파랑(#eff6ff) + 주황 2px 테두리 표시,
-           항목을 선택하는 즉시 clear(×) 아이콘 및 선택값이 렌더링되면서 음영과 주황 테두리가 실시간 해제됨
+           중첩 :has() 없이 표준 CSS 선택자만으로 미선택 상태를 감지하여 연파랑(#eff6ff) + 주황 2px 테두리를 표시하고,
+           식품유형을 선택하는 즉시(SingleValue 또는 Clear 버튼 생성 즉시) 음영과 주황 테두리를 해제함
            ========================================================= */
-        div[data-testid="stForm"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(:has(div[value])):not(:has(svg ~ svg)):not(:has(*:has(svg) ~ *:has(svg))):not(:has(svg ~ *:has(svg))):not(:has(*:has(svg) ~ svg)) > div {
+        div[data-testid="stForm"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(:has(div[value])):not(:has([aria-selected="true"])):not(:has(svg ~ svg)):not(:has(button)):not(:has([role="button"])):not(:has([title*="Clear"])):not(:has([aria-label*="Clear"])) > div {
             background-color: #eff6ff !important;
             border-top: 2px solid #f97316 !important;
             border-right: 2px solid #f97316 !important;
@@ -578,8 +578,8 @@ def inject_input_highlight_css():
             transition: border-color 0.15s ease, background-color 0.15s ease !important;
         }
 
-        div[data-testid="stForm"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(:has(div[value])):not(:has(svg ~ svg)):not(:has(*:has(svg) ~ *:has(svg))):not(:has(svg ~ *:has(svg))):not(:has(*:has(svg) ~ svg)) > div div,
-        div[data-testid="stForm"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(:has(div[value])):not(:has(svg ~ svg)):not(:has(*:has(svg) ~ *:has(svg))):not(:has(svg ~ *:has(svg))):not(:has(*:has(svg) ~ svg)) > div input {
+        div[data-testid="stForm"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(:has(div[value])):not(:has([aria-selected="true"])):not(:has(svg ~ svg)):not(:has(button)):not(:has([role="button"])):not(:has([title*="Clear"])):not(:has([aria-label*="Clear"])) > div div,
+        div[data-testid="stForm"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(:has(div[value])):not(:has([aria-selected="true"])):not(:has(svg ~ svg)):not(:has(button)):not(:has([role="button"])):not(:has([title*="Clear"])):not(:has([aria-label*="Clear"])) > div input {
             background-color: transparent !important;
         }
 
@@ -984,10 +984,11 @@ if not is_admin:
                     key=f"p_name_{i}_v{fv}"
                 )
             with p_top2:
+                def_t_idx = FOOD_TYPES.index(saved_p["type"]) if saved_p.get("type") in FOOD_TYPES else None
                 p_type = st.selectbox(
                     "🥛 식품유형 (타이핑하여 검색 가능, 필수)",
                     options=FOOD_TYPES,
-                    index=None,
+                    index=def_t_idx,
                     placeholder=FOOD_TYPE_PLACEHOLDER,
                     key=f"p_type_{i}_v{fv}"
                 )

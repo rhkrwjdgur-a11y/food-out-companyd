@@ -502,10 +502,9 @@ def inject_checkbox_border_css():
     """
     외부 레이아웃이나 섹션에는 어떠한 외곽선도 입히지 않고,
     오직 테두리가 쳐진 알레르기 체크박스 칸(algbox_*) 자체에만:
-      - 상단 혼입 알레르기 칸(c1, c2): 은은한 파스텔 연노랑(#fefce8) 배경 음영
-      - 하단 제품별 함유 알레르기 칸(p_ca, p_na): 은은한 파스텔 연파랑(#eff6ff) 배경 음영
-      - 미체크 시: 주황색(#f97316) 2px 테두리 -> 1개 이상 체크 시: 기본 회색 1px 테두리
-    를 적용합니다.
+      - 미체크 시: 상단 혼입 칸은 파스텔 연노랑(#fefce8), 하단 함유 칸은 파스텔 연파랑(#eff6ff) 배경 음영 + 주황색(#f97316) 2px 테두리
+      - 1개 이상 체크 시: 배경 음영도 즉시 사라지고(기본 흰색/투명 복귀) 테두리도 기본 회색 1px로 전환
+    을 적용합니다.
     """
     st.markdown(
         """
@@ -518,23 +517,24 @@ def inject_checkbox_border_css():
             transition: border-color 0.15s ease, background-color 0.15s ease !important;
         }
 
-        /* 2) 상단 공통 혼입 체크박스 칸 전용: 눈이 편안한 파스텔 연노랑(#fefce8) 배경 */
+        /* 2) 미체크 상태 — 상단 공통 혼입 체크박스 칸 전용: 은은한 파스텔 연노랑(#fefce8) 배경 */
         div[class*="st-key-algbox_c"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *),
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-tone-yellow):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])) {
             background-color: #fefce8 !important;
         }
 
-        /* 3) 하단 제품별 함유 체크박스 칸 전용: 눈이 편안한 파스텔 연파랑(#eff6ff) 배경 */
+        /* 3) 미체크 상태 — 하단 제품별 함유 체크박스 칸 전용: 은은한 파스텔 연파랑(#eff6ff) 배경 */
         div[class*="st-key-algbox_p_"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *),
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-tone-blue):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])) {
             background-color: #eff6ff !important;
         }
 
-        /* 4) 박스 안의 체크박스가 1개 이상 체크되면 즉시 기본 회색 1px 테두리로 복귀 (배경 파스텔 음영은 유지) */
+        /* 4) 박스 안의 체크박스가 1개 이상 체크되면 즉시 배경 음영 제거(기본 투명/흰색) + 기본 회색 1px 테두리로 복귀 */
         div[class*="st-key-algbox_"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *):has(input[type="checkbox"]:checked),
         div[class*="st-key-algbox_"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *):has([aria-checked="true"]),
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-chk-box-anchor):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])):has(input[type="checkbox"]:checked),
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-chk-box-anchor):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])):has([aria-checked="true"]) {
+            background-color: transparent !important;
             border: 1px solid rgba(49, 51, 63, 0.22) !important;
         }
 
@@ -615,11 +615,11 @@ def render_inline_checkbox_box(
 ):
     """
     접힌 드롭다운 없이 화면에 모든 알레르기 체크박스를 한눈에 펼쳐 보여주는 컴포넌트입니다.
-    박스 내부에는 은은한 파스텔 음영(상단 혼입=연노랑, 하단 함유=연파랑)이 깔리며,
-    미체크 상태일 때는 테두리가 주황색(2px), 1개 이상 체크하는 즉시 기본 회색 테두리로 바뀝니다.
+    미체크 상태일 때는 파스텔 음영(상단 혼입=연노랑, 하단 함유=연파랑)과 주황색 테두리(2px)로 강조되며,
+    1개 이상 체크하는 즉시 배경 음영이 사라지고 기본 회색 테두리로 복귀합니다.
     """
     tone_cls = "alg-tone-blue" if box_tone == "blue" else "alg-tone-yellow"
-    divider_color = "rgba(30, 58, 138, 0.12)" if box_tone == "blue" else "rgba(120, 53, 15, 0.12)"
+    divider_color = "#e9ecef"
 
     box = make_checkbox_card_container(key=f"algbox_{key_prefix}")
     checked_results = []
@@ -712,7 +712,7 @@ if not is_admin:
     연세유업에 완제품을 생산·납품하시는 협력업체(제조원)에서는 아래 두 항목의 차이를 확인하신 후 체크하여 하단의 <strong>[작성한 내용 제출하기]</strong> 버튼을 눌러주시기 바랍니다.<br>
     &nbsp;&nbsp;• <strong>1번 상단 (연노랑 체크칸)</strong> : <span style="background-color:#fef08a; color:#78350f; font-weight:700; padding:1px 6px; border-radius:3px;">귀사 공장 제조시설 전체 기준 공통 혼입문구 표시사항</span> (<em>"같은 제조시설에서 제조"</em> 주의문구용 · 공통 1회 체크)<br>
     &nbsp;&nbsp;• <strong>2번 하단 (연파랑 체크칸)</strong> : <span style="background-color:#dbeafe; color:#1e3a8a; font-weight:700; padding:1px 6px; border-radius:3px;">당사 납품 개별 제품에 직접 들어가는 알레르기 함유 물질</span> (<em>"OO 함유"</em> 표시용 · 제품마다 각각 체크)<br>
-    &nbsp;&nbsp;※ 아직 체크하지 않은 알레르기 박스는 <strong style="color:#ea580c;">주황색 테두리</strong>로 표시되며, 1개 이상 체크하시면 기본 회색 테두리로 바뀝니다.
+    &nbsp;&nbsp;※ 아직 체크하지 않은 알레르기 박스는 <strong>배경 음영(연노랑·연파랑)과 <span style="color:#ea580c;">주황색 테두리</span></strong>로 표시되며, 1개 이상 체크하시면 음영이 사라지고 기본 회색 테두리로 바뀝니다.
     </div>
     """, unsafe_allow_html=True)
 
@@ -755,7 +755,7 @@ if not is_admin:
     with st.form(key=f"oem_batch_form_v{fv}", border=False):
 
         # ====================================================
-        # 1️⃣ 업체명 + 취급 알레르기 혼입문구 표시사항 (체크박스 칸 내부만 은은한 연노랑 음영)
+        # 1️⃣ 업체명 + 취급 알레르기 혼입문구 표시사항 (미체크 시 연노랑 음영 -> 체크 시 음영 제거)
         # ====================================================
         st.markdown("### 1️⃣ 외부 생산업체 정보 및 취급 알레르기 혼입문구 표시사항 (공통 1회 작성)")
 
@@ -835,7 +835,7 @@ if not is_admin:
         st.markdown("<hr style='border:2px solid #ddd'>", unsafe_allow_html=True)
 
         # ====================================================
-        # 2️⃣ 납품(위탁생산) 제품 개수 설정 및 제품별 알레르기 함유 입력 (체크박스 칸 내부만 은은한 연파랑 음영)
+        # 2️⃣ 납품(위탁생산) 제품 개수 설정 및 제품별 알레르기 함유 입력 (미체크 시 연파랑 음영 -> 체크 시 음영 제거)
         # ====================================================
         st.markdown(
             """

@@ -743,13 +743,13 @@ if not is_admin:
         # ====================================================
         # 2️⃣ 생산 제품 개수 설정 및 제품별 알레르기 함유 입력 (원재료명 입력란 제거)
         # ====================================================
-        st.markdown("### 2️⃣ 연세유업 생산 제품 개수 선택 및 제품별 알레르기 함유 입력")
+        st.markdown("### 2️⃣연세유업 납품(위탁생산) 제품 개수 선택 및 제품별 알레르기 함유 입력")
         st.caption("💡 여러 제품을 생산하시는 경우 제품 개수를 입력하고 **[입력칸 개수 적용]** 또는 **[➕ 제품 입력칸 1개 추가]**를 눌러주세요. (이미 체크·입력하신 내용은 그대로 유지됩니다.)")
 
         cnt_col1, cnt_col2, cnt_col3 = st.columns([3, 2, 2.5])
         with cnt_col1:
             desired_count = st.number_input(
-                "귀사에서 생산 중인 연세유업 제품 개수를 선택하세요",
+                "귀사에서 생산·납품 중인 연세유업 제품 개수를 선택하세요",
                 min_value=1,
                 value=int(st.session_state.item_count),
                 step=1,
@@ -768,7 +768,7 @@ if not is_admin:
 
         for i in range(int(st.session_state.item_count)):
             saved_p = st.session_state.oem_items[i]
-            st.markdown(f"#### 📦 생산 제품 {i + 1}")
+            st.markdown(f"#### 📦 납품(위탁생산) 제품 {i + 1}")
 
             p_top1, p_top2 = st.columns([3, 2])
             with p_top1:

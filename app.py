@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import gspread
 import pandas as pd
 import datetime
@@ -480,7 +481,7 @@ def is_same_company(vendor_input, master_vendor, allow_stem=True):
 
 
 # ==========================================
-# 4. 알레르기·혼입문구 자동 계산 및 체크박스 칸 전용 파스텔 음영·테두리 CSS / 헬퍼
+# 4. 알레르기·혼입문구 자동 계산 및 필수 입력·체크칸 전용 파스텔 음영·테두리 CSS / 헬퍼
 # ==========================================
 def make_checkbox_card_container(key=None):
     """체크박스 박스(border=True)만 개별 타겟팅할 수 있도록 컨테이너를 생성합니다."""
@@ -498,18 +499,61 @@ def make_checkbox_card_container(key=None):
         return st.container()
 
 
-def inject_checkbox_border_css():
+def inject_input_highlight_css():
     """
-    외부 레이아웃이나 섹션에는 어떠한 외곽선도 입히지 않고,
-    오직 테두리가 쳐진 알레르기 체크박스 칸(algbox_*) 자체에만:
-      - 미체크 시: 상단 혼입 칸은 파스텔 연노랑(#fefce8), 하단 함유 칸은 파스텔 연파랑(#eff6ff) 배경 음영 + 주황색(#f97316) 2px 테두리
-      - 1개 이상 체크 시: 배경 음영도 즉시 사라지고(기본 흰색/투명 복귀) 테두리도 기본 회색 1px로 전환
-    을 적용합니다.
+    모든 필수 입력칸 및 알레르기 체크박스 칸에 미입력·미체크 시 파스텔 음영 + 주황색 테두리를 부여하고,
+    내용을 입력하거나 항목을 선택·체크하는 즉시 음영이 사라지고 기본 테두리로 돌아가도록 처리합니다.
+      - 상단 1번 공통 영역(외부 생산업체명, 1. 최신 혼입, 2. 신규 추가): 미입력·미체크 시 연노랑(#fefce8) + 주황 테두리(#f97316)
+      - 하단 2번 개별 제품 영역(제품명, 식품유형, 현행 22종 함유, 신규 4종 함유): 미입력·미선택·미체크 시 연파랑(#eff6ff) + 주황 테두리(#f97316)
     """
     st.markdown(
         """
         <style>
-        /* 1) 알레르기 체크박스 칸 공통 테두리 — 미체크 시 주황색 2px */
+        /* =========================================================
+           [A] 텍스트 입력칸 (외부 생산업체명 = 연노랑 / 제품명 = 연파랑)
+           미입력(placeholder 노출 상태)일 때만 음영 + 주황 2px 테두리 적용,
+           1글자라도 입력하는 즉시 음영과 주황 테두리 모두 해제
+           ========================================================= */
+        div[class*="st-key-vendor_name_"] div[data-baseweb="input"]:has(input:placeholder-shown),
+        div[data-testid="stTextInput"]:has(input[aria-label*="외부 생산업체명"]:placeholder-shown) div[data-baseweb="input"] {
+            border: 2px solid #f97316 !important;
+            background-color: #fefce8 !important;
+            transition: border-color 0.15s ease, background-color 0.15s ease !important;
+        }
+        div[class*="st-key-vendor_name_"] div[data-baseweb="input"]:has(input:placeholder-shown) div,
+        div[class*="st-key-vendor_name_"] div[data-baseweb="input"]:has(input:placeholder-shown) input,
+        div[data-testid="stTextInput"]:has(input[aria-label*="외부 생산업체명"]:placeholder-shown) div[data-baseweb="input"] div,
+        div[data-testid="stTextInput"]:has(input[aria-label*="외부 생산업체명"]:placeholder-shown) div[data-baseweb="input"] input {
+            background-color: transparent !important;
+        }
+
+        div[class*="st-key-p_name_"] div[data-baseweb="input"]:has(input:placeholder-shown),
+        div[data-testid="stTextInput"]:has(input[aria-label*="당사 납품 제품명"]:placeholder-shown) div[data-baseweb="input"] {
+            border: 2px solid #f97316 !important;
+            background-color: #eff6ff !important;
+            transition: border-color 0.15s ease, background-color 0.15s ease !important;
+        }
+        div[class*="st-key-p_name_"] div[data-baseweb="input"]:has(input:placeholder-shown) div,
+        div[class*="st-key-p_name_"] div[data-baseweb="input"]:has(input:placeholder-shown) input,
+        div[data-testid="stTextInput"]:has(input[aria-label*="당사 납품 제품명"]:placeholder-shown) div[data-baseweb="input"] div,
+        div[data-testid="stTextInput"]:has(input[aria-label*="당사 납품 제품명"]:placeholder-shown) div[data-baseweb="input"] input {
+            background-color: transparent !important;
+        }
+
+        /* =========================================================
+           [B] 식품유형 선택칸 (미선택 '선택하세요' 상태일 때 연파랑 + 주황 2px 테두리)
+           실제 식품유형을 선택하여 .oem-select-filled 클래스가 붙는 즉시 해제
+           ========================================================= */
+        div[class*="st-key-p_type_"]:not(.oem-select-filled) div[data-baseweb="select"] > div {
+            border: 2px solid #f97316 !important;
+            background-color: #eff6ff !important;
+            transition: border-color 0.15s ease, background-color 0.15s ease !important;
+        }
+
+        /* =========================================================
+           [C] 알레르기 체크박스 칸 (상단 혼입 = 연노랑 / 하단 함유 = 연파랑)
+           미체크 시 음영 + 주황 2px 테두리 -> 1개 이상 체크 시 음영 제거 + 회색 1px 테두리
+           ========================================================= */
         div[class*="st-key-algbox_"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *),
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-chk-box-anchor):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])) {
             border: 2px solid #f97316 !important;
@@ -517,19 +561,16 @@ def inject_checkbox_border_css():
             transition: border-color 0.15s ease, background-color 0.15s ease !important;
         }
 
-        /* 2) 미체크 상태 — 상단 공통 혼입 체크박스 칸 전용: 은은한 파스텔 연노랑(#fefce8) 배경 */
         div[class*="st-key-algbox_c"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *),
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-tone-yellow):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])) {
             background-color: #fefce8 !important;
         }
 
-        /* 3) 미체크 상태 — 하단 제품별 함유 체크박스 칸 전용: 은은한 파스텔 연파랑(#eff6ff) 배경 */
         div[class*="st-key-algbox_p_"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *),
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-tone-blue):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])) {
             background-color: #eff6ff !important;
         }
 
-        /* 4) 박스 안의 체크박스가 1개 이상 체크되면 즉시 배경 음영 제거(기본 투명/흰색) + 기본 회색 1px 테두리로 복귀 */
         div[class*="st-key-algbox_"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *):has(input[type="checkbox"]:checked),
         div[class*="st-key-algbox_"]:not(div[data-testid="stVerticalBlockBorderWrapper"] *):has([aria-checked="true"]),
         div[data-testid="stVerticalBlockBorderWrapper"]:has(.alg-chk-box-anchor):not(:has(div[data-testid="stVerticalBlockBorderWrapper"])):has(input[type="checkbox"]:checked),
@@ -538,12 +579,75 @@ def inject_checkbox_border_css():
             border: 1px solid rgba(49, 51, 63, 0.22) !important;
         }
 
+        /* 0-height 동기화 스크립트 iframe 여백 완전 제거 */
+        div[data-testid="stElementContainer"]:has(iframe[height="0"]),
+        div.element-container:has(iframe[height="0"]) {
+            height: 0px !important;
+            min-height: 0px !important;
+            margin: 0px !important;
+            padding: 0px !important;
+            overflow: hidden !important;
+        }
+
         .alg-hidden-anchor {
             display: none;
         }
         </style>
         """,
         unsafe_allow_html=True
+    )
+
+
+def inject_selectbox_state_observer(form_ver, item_count):
+    """
+    식품유형(st.selectbox)에서 기본값('선택하세요 (검색 가능)')이 아닌 실제 유형을 선택하는 즉시
+    연파랑 음영과 주황색 테두리가 사라지도록 부모 문서 DOM 상태를 실시간 동기화합니다.
+    """
+    components.html(
+        f"""
+        <!-- sync_v{form_ver}_cnt{item_count} -->
+        <script>
+        (function() {{
+            const doc = (window.parent && window.parent.document) ? window.parent.document : null;
+            if (!doc) return;
+
+            function syncFoodTypeBoxes() {{
+                const boxes = doc.querySelectorAll('div[class*="st-key-p_type_"]');
+                boxes.forEach(function(el) {{
+                    const sel = el.querySelector('div[data-baseweb="select"]');
+                    if (!sel) return;
+                    const txt = (sel.innerText || sel.textContent || '').trim();
+                    const isFilled = (txt.length > 0 && !txt.includes('선택하세요'));
+                    if (isFilled) {{
+                        if (!el.classList.contains('oem-select-filled')) {{
+                            el.classList.add('oem-select-filled');
+                        }}
+                    }} else {{
+                        if (el.classList.contains('oem-select-filled')) {{
+                            el.classList.remove('oem-select-filled');
+                        }}
+                    }}
+                }});
+            }}
+
+            syncFoodTypeBoxes();
+
+            if (window.parent.__oemFoodTypeObserver) {{
+                window.parent.__oemFoodTypeObserver.disconnect();
+            }}
+            const observer = new MutationObserver(function() {{
+                syncFoodTypeBoxes();
+            }});
+            observer.observe(doc.body, {{
+                childList: true,
+                subtree: true,
+                characterData: true
+            }});
+            window.parent.__oemFoodTypeObserver = observer;
+        }})();
+        </script>
+        """,
+        height=0
     )
 
 
@@ -697,7 +801,7 @@ if not is_admin:
     # ----------------------------------------------------
     # [프론트엔드] 외부 생산 협력업체(OEM) 일괄 제출 폼 (원재료명 제외 · 알레르기 전용)
     # ----------------------------------------------------
-    inject_checkbox_border_css()
+    inject_input_highlight_css()
 
     st.title("🏭 외부생산업체 신규 알레르기(4종) 및 제품별 알레르기 등록 시스템")
 
@@ -709,10 +813,10 @@ if not is_admin:
     <div style="background-color: #f0f7ff; padding: 16px 18px; border-radius: 8px; border-left: 5px solid #0056b3; margin-bottom: 18px; line-height: 1.65;">
     <strong>📢 [안내] 신규 알레르기 유발물질 4종 추가에 따른 외부생산 완제품 알레르기 표시사항 조사</strong><br>
     식약처 표시기준 개정에 따라 알레르기 유발물질 의무 표시 대상이 현행 22종에서 <strong>신규 4종(참깨, 들깨, 아몬드, 캐슈넛)을 포함한 26종</strong>으로 확대됩니다.<br>
-    연세유업에 완제품을 생산·납품하시는 협력업체(제조원)에서는 아래 두 항목의 차이를 확인하신 후 체크하여 하단의 <strong>[작성한 내용 제출하기]</strong> 버튼을 눌러주시기 바랍니다.<br>
-    &nbsp;&nbsp;• <strong>1번 상단 (연노랑 체크칸)</strong> : <span style="background-color:#fef08a; color:#78350f; font-weight:700; padding:1px 6px; border-radius:3px;">귀사 공장 제조시설 전체 기준 공통 혼입문구 표시사항</span> (<em>"같은 제조시설에서 제조"</em> 주의문구용 · 공통 1회 체크)<br>
-    &nbsp;&nbsp;• <strong>2번 하단 (연파랑 체크칸)</strong> : <span style="background-color:#dbeafe; color:#1e3a8a; font-weight:700; padding:1px 6px; border-radius:3px;">당사 납품 개별 제품에 직접 들어가는 알레르기 함유 물질</span> (<em>"OO 함유"</em> 표시용 · 제품마다 각각 체크)<br>
-    &nbsp;&nbsp;※ 아직 체크하지 않은 알레르기 박스는 <strong>배경 음영(연노랑·연파랑)과 <span style="color:#ea580c;">주황색 테두리</span></strong>로 표시되며, 1개 이상 체크하시면 음영이 사라지고 기본 회색 테두리로 바뀝니다.
+    연세유업에 완제품을 생산·납품하시는 협력업체(제조원)에서는 아래 두 영역의 차이를 확인하신 후 입력·체크하여 하단의 <strong>[작성한 내용 제출하기]</strong> 버튼을 눌러주시기 바랍니다.<br>
+    &nbsp;&nbsp;• <strong>1번 상단 (연노랑 입력·체크칸)</strong> : <span style="background-color:#fef08a; color:#78350f; font-weight:700; padding:1px 6px; border-radius:3px;">외부 생산업체명 및 귀사 공장 제조시설 전체 기준 공통 혼입문구 표시사항</span> (<em>"같은 제조시설에서 제조"</em> 주의문구용 · 공통 1회 작성)<br>
+    &nbsp;&nbsp;• <strong>2번 하단 (연파랑 입력·체크칸)</strong> : <span style="background-color:#dbeafe; color:#1e3a8a; font-weight:700; padding:1px 6px; border-radius:3px;">당사 납품 개별 제품의 제품명·식품유형 및 직접 들어가는 알레르기 함유 물질</span> (<em>"OO 함유"</em> 표시용 · 제품마다 각각 작성)<br>
+    &nbsp;&nbsp;※ 아직 입력·체크하지 않은 필수 칸은 <strong>배경 음영(연노랑·연파랑)과 <span style="color:#ea580c;">주황색 테두리</span></strong>로 표시되며, 내용을 입력하거나 체크하시면 음영이 사라지고 기본 회색 테두리로 바뀝니다.
     </div>
     """, unsafe_allow_html=True)
 
@@ -755,7 +859,7 @@ if not is_admin:
     with st.form(key=f"oem_batch_form_v{fv}", border=False):
 
         # ====================================================
-        # 1️⃣ 업체명 + 취급 알레르기 혼입문구 표시사항 (미체크 시 연노랑 음영 -> 체크 시 음영 제거)
+        # 1️⃣ 업체명 + 취급 알레르기 혼입문구 표시사항 (미입력·미체크 시 연노랑 음영 -> 입력·체크 시 음영 제거)
         # ====================================================
         st.markdown("### 1️⃣ 외부 생산업체 정보 및 취급 알레르기 혼입문구 표시사항 (공통 1회 작성)")
 
@@ -835,17 +939,19 @@ if not is_admin:
         st.markdown("<hr style='border:2px solid #ddd'>", unsafe_allow_html=True)
 
         # ====================================================
-        # 2️⃣ 납품(위탁생산) 제품 개수 설정 및 제품별 알레르기 함유 입력 (미체크 시 연파랑 음영 -> 체크 시 음영 제거)
+        # 2️⃣ 납품(위탁생산) 제품 개수 설정 및 제품별 알레르기 함유 입력 (미입력·미선택·미체크 시 연파랑 음영 -> 완료 시 음영 제거)
         # ====================================================
         st.markdown(
             """
             <div style="font-size: 22px; font-weight: 700; margin-bottom: 4px; line-height: 1.5;">
                 2️⃣ 연세유업 납품(위탁생산) 제품 개수 선택 및 <span style="background-color:#dbeafe; color:#1e3a8a; padding:2px 8px; border-radius:4px;">제품별 알레르기 함유 입력</span>
             </div>
+            <div style="font-size: 13.5px; color: #6b7280; margin-bottom: 8px;">
+                💡 여러 제품을 생산·납품하시는 경우 제품 개수를 입력하고 <strong>[입력칸 개수 적용]</strong> 또는 <strong>[➕ 제품 입력칸 1개 추가]</strong>를 눌러주세요. (이미 체크·입력하신 내용은 그대로 유지됩니다.)
+            </div>
             """,
             unsafe_allow_html=True
         )
-        st.caption("💡 여러 제품을 생산·납품하시는 경우 제품 개수를 입력하고 **[입력칸 개수 적용]** 또는 **[➕ 제품 입력칸 1개 추가]**를 눌러주세요. (이미 체크·입력하신 내용은 그대로 유지됩니다.)")
 
         cnt_col1, cnt_col2, cnt_col3 = st.columns([3, 2, 2.5])
         with cnt_col1:
@@ -946,6 +1052,9 @@ if not is_admin:
         if st.button("🗑️ 전체 입력 초기화", use_container_width=True):
             reset_all_form()
             st.rerun()
+
+    # 식품유형(st.selectbox) 선택 여부에 따른 연파랑 음영 실시간 해제 동기화
+    inject_selectbox_state_observer(fv, st.session_state.item_count)
 
     # ----------------------------------------------------
     # 폼 버튼 이벤트 일괄 처리 (미리보기 / 제품 개수 변경 / 최종 제출 공통으로 현재 입력값 보존)

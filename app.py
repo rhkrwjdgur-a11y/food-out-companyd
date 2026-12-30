@@ -1,5 +1,4 @@
 import streamlit as st
-import streamlit.components.v1 as components
 import gspread
 import pandas as pd
 import datetime
@@ -38,9 +37,9 @@ SUBMISSION_HEADERS = [
     "제출일시"
 ]
 
-FOOD_TYPES = [
-    "선택하세요 (검색 가능)",
+FOOD_TYPE_PLACEHOLDER = "선택하세요 (검색 가능)"
 
+FOOD_TYPES = [
     # 1. 과자류, 빵류 또는 떡류
     "과자", "캔디류", "추잉껌", "빵류", "떡류",
 
@@ -481,7 +480,7 @@ def is_same_company(vendor_input, master_vendor, allow_stem=True):
 
 
 # ==========================================
-# 4. 알레르기·혼입문구 자동 계산 및 필수 입력·체크칸 전용 파스텔 음영·테두리 CSS / 헬퍼
+# 4. 알레르기·혼입문구 자동 계산 및 순수 CSS 기반 필수 입력·선택·체크 강조 헬퍼
 # ==========================================
 def make_checkbox_card_container(key=None):
     """체크박스 박스(border=True)만 개별 타겟팅할 수 있도록 컨테이너를 생성합니다."""
@@ -501,11 +500,10 @@ def make_checkbox_card_container(key=None):
 
 def inject_input_highlight_css():
     """
-    Streamlit 모든 버전(st-key 미지원 구버전 및 최신 BaseWeb DOM 포함)에서 동작하도록
-    data-testid + placeholder + 실시간 JS data-oem-empty 속성을 결합하여 스타일을 적용합니다.
+    외부 iframe/스크립트 없이 메인 문서 순수 CSS(:has)만으로 모든 필수 입력·선택·체크칸의 상태를 실시간 전환합니다.
       - 상단 1번 공통 영역(외부 생산업체명, 1. 최신 혼입, 2. 신규 추가): 미입력·미체크 시 연노랑(#fefce8) + 주황 테두리(#f97316)
       - 하단 2번 개별 제품 영역(제품명, 식품유형, 현행 22종 함유, 신규 4종 함유): 미입력·미선택·미체크 시 연파랑(#eff6ff) + 주황 테두리(#f97316)
-      - 글자를 1자라도 입력하거나 항목을 선택·체크하는 즉시 배경 음영과 주황 테두리가 모두 해제되어 기본 상태로 돌아갑니다.
+      - 텍스트를 1자라도 입력하거나 식품유형을 선택하거나 체크박스를 1개 이상 체크하는 즉시 배경 음영과 주황 테두리가 해제됩니다.
     """
     st.markdown(
         """
@@ -513,80 +511,76 @@ def inject_input_highlight_css():
         /* =========================================================
            [A-1] 외부 생산업체명 입력칸 — 미입력 시 연노랑(#fefce8) + 주황 2px 테두리
            ========================================================= */
-        div[data-testid="stTextInput"][data-oem-tone="yellow"][data-oem-empty="1"] div[data-testid="stTextInputRootElement"],
-        div[data-testid="stTextInput"][data-oem-tone="yellow"][data-oem-empty="1"] div[data-baseweb="input"],
-        div[data-testid="stTextInput"][data-oem-tone="yellow"][data-oem-empty="1"] div[data-baseweb="base-input"],
-        div[data-testid="stTextInput"][data-oem-tone="yellow"][data-oem-empty="1"] input,
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="OO식품"]:placeholder-shown) div[data-testid="stTextInputRootElement"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="OO식품"]:placeholder-shown) div[data-baseweb="input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="OO식품"]:placeholder-shown) div[data-baseweb="base-input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="OO식품"]:placeholder-shown) input {
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="OO식품"]:placeholder-shown) div[data-testid="stTextInputRootElement"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="OO식품"]:placeholder-shown) div[data-baseweb="input"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="OO식품"]:placeholder-shown) div[data-baseweb="base-input"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="OO식품"]:placeholder-shown) input {
             background-color: #fefce8 !important;
         }
 
-        div[data-testid="stTextInput"][data-oem-tone="yellow"][data-oem-empty="1"] div[data-testid="stTextInputRootElement"],
-        div[data-testid="stTextInput"][data-oem-tone="yellow"][data-oem-empty="1"]:not(:has(div[data-testid="stTextInputRootElement"])) div[data-baseweb="input"],
-        div[data-testid="stTextInput"][data-oem-tone="yellow"][data-oem-empty="1"]:not(:has(div[data-testid="stTextInputRootElement"])):not(:has(div[data-baseweb="input"])) div[data-baseweb="base-input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="OO식품"]:placeholder-shown) div[data-testid="stTextInputRootElement"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):not(:has(div[data-testid="stTextInputRootElement"])):has(input[placeholder*="OO식품"]:placeholder-shown) div[data-baseweb="input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):not(:has(div[data-testid="stTextInputRootElement"])):not(:has(div[data-baseweb="input"])):has(input[placeholder*="OO식품"]:placeholder-shown) div[data-baseweb="base-input"] {
-            border: 2px solid #f97316 !important;
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="OO식품"]:placeholder-shown) div[data-testid="stTextInputRootElement"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:not(:has(div[data-testid="stTextInputRootElement"])):has(input[placeholder*="OO식품"]:placeholder-shown) div[data-baseweb="input"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:not(:has(div[data-testid="stTextInputRootElement"])):not(:has(div[data-baseweb="input"])):has(input[placeholder*="OO식품"]:placeholder-shown) div[data-baseweb="base-input"] {
+            border-top: 2px solid #f97316 !important;
+            border-right: 2px solid #f97316 !important;
+            border-bottom: 2px solid #f97316 !important;
+            border-left: 2px solid #f97316 !important;
             border-radius: 0.5rem !important;
             box-sizing: border-box !important;
         }
 
-        div[data-testid="stTextInput"][data-oem-tone="yellow"][data-oem-empty="1"] div[data-testid="stTextInputRootElement"] div[data-baseweb="input"],
-        div[data-testid="stTextInput"][data-oem-tone="yellow"][data-oem-empty="1"] div[data-testid="stTextInputRootElement"] div[data-baseweb="base-input"],
-        div[data-testid="stTextInput"][data-oem-tone="yellow"][data-oem-empty="1"] div[data-baseweb="input"] div[data-baseweb="base-input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="OO식품"]:placeholder-shown) div[data-testid="stTextInputRootElement"] div[data-baseweb="input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="OO식품"]:placeholder-shown) div[data-testid="stTextInputRootElement"] div[data-baseweb="base-input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="OO식품"]:placeholder-shown) div[data-baseweb="input"] div[data-baseweb="base-input"] {
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="OO식품"]:placeholder-shown) div[data-testid="stTextInputRootElement"] div[data-baseweb="input"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="OO식품"]:placeholder-shown) div[data-testid="stTextInputRootElement"] div[data-baseweb="base-input"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="OO식품"]:placeholder-shown) div[data-baseweb="input"] div[data-baseweb="base-input"] {
             border-color: transparent !important;
         }
 
         /* =========================================================
            [A-2] 당사 납품 제품명 입력칸 — 미입력 시 연파랑(#eff6ff) + 주황 2px 테두리
            ========================================================= */
-        div[data-testid="stTextInput"][data-oem-tone="blue"][data-oem-empty="1"] div[data-testid="stTextInputRootElement"],
-        div[data-testid="stTextInput"][data-oem-tone="blue"][data-oem-empty="1"] div[data-baseweb="input"],
-        div[data-testid="stTextInput"][data-oem-tone="blue"][data-oem-empty="1"] div[data-baseweb="base-input"],
-        div[data-testid="stTextInput"][data-oem-tone="blue"][data-oem-empty="1"] input,
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-testid="stTextInputRootElement"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-baseweb="input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-baseweb="base-input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="고소한 아몬드"]:placeholder-shown) input {
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-testid="stTextInputRootElement"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-baseweb="input"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-baseweb="base-input"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="고소한 아몬드"]:placeholder-shown) input {
             background-color: #eff6ff !important;
         }
 
-        div[data-testid="stTextInput"][data-oem-tone="blue"][data-oem-empty="1"] div[data-testid="stTextInputRootElement"],
-        div[data-testid="stTextInput"][data-oem-tone="blue"][data-oem-empty="1"]:not(:has(div[data-testid="stTextInputRootElement"])) div[data-baseweb="input"],
-        div[data-testid="stTextInput"][data-oem-tone="blue"][data-oem-empty="1"]:not(:has(div[data-testid="stTextInputRootElement"])):not(:has(div[data-baseweb="input"])) div[data-baseweb="base-input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-testid="stTextInputRootElement"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):not(:has(div[data-testid="stTextInputRootElement"])):has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-baseweb="input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):not(:has(div[data-testid="stTextInputRootElement"])):not(:has(div[data-baseweb="input"])):has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-baseweb="base-input"] {
-            border: 2px solid #f97316 !important;
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-testid="stTextInputRootElement"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:not(:has(div[data-testid="stTextInputRootElement"])):has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-baseweb="input"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:not(:has(div[data-testid="stTextInputRootElement"])):not(:has(div[data-baseweb="input"])):has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-baseweb="base-input"] {
+            border-top: 2px solid #f97316 !important;
+            border-right: 2px solid #f97316 !important;
+            border-bottom: 2px solid #f97316 !important;
+            border-left: 2px solid #f97316 !important;
             border-radius: 0.5rem !important;
             box-sizing: border-box !important;
         }
 
-        div[data-testid="stTextInput"][data-oem-tone="blue"][data-oem-empty="1"] div[data-testid="stTextInputRootElement"] div[data-baseweb="input"],
-        div[data-testid="stTextInput"][data-oem-tone="blue"][data-oem-empty="1"] div[data-testid="stTextInputRootElement"] div[data-baseweb="base-input"],
-        div[data-testid="stTextInput"][data-oem-tone="blue"][data-oem-empty="1"] div[data-baseweb="input"] div[data-baseweb="base-input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-testid="stTextInputRootElement"] div[data-baseweb="input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-testid="stTextInputRootElement"] div[data-baseweb="base-input"],
-        div[data-testid="stTextInput"]:not([data-oem-sync="1"]):has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-baseweb="input"] div[data-baseweb="base-input"] {
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-testid="stTextInputRootElement"] div[data-baseweb="input"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-testid="stTextInputRootElement"] div[data-baseweb="base-input"],
+        div[data-testid="stForm"] div[data-testid="stTextInput"]:has(input[placeholder*="고소한 아몬드"]:placeholder-shown) div[data-baseweb="input"] div[data-baseweb="base-input"] {
             border-color: transparent !important;
         }
 
         /* =========================================================
-           [B] 식품유형 선택칸 — 미선택('선택하세요') 시 연파랑(#eff6ff) + 주황 2px 테두리
+           [B] 식품유형 선택칸 (index=None, placeholder='선택하세요 (검색 가능)')
+           미선택 시에는 clear(×) 아이콘(2번째 svg)과 선택값(div[value])이 없으므로 연파랑(#eff6ff) + 주황 2px 테두리 표시,
+           항목을 선택하는 즉시 clear(×) 아이콘 및 선택값이 렌더링되면서 음영과 주황 테두리가 실시간 해제됨
            ========================================================= */
-        div[data-testid="stSelectbox"][data-oem-empty="1"] div[data-baseweb="select"] > div,
-        div[data-testid="stSelectbox"]:not([data-oem-sync="1"]):has(input[aria-label*="선택하세요"]) div[data-baseweb="select"] > div {
-            border: 2px solid #f97316 !important;
-            border-radius: 0.5rem !important;
+        div[data-testid="stForm"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(:has(div[value])):not(:has(svg ~ svg)):not(:has(*:has(svg) ~ *:has(svg))):not(:has(svg ~ *:has(svg))):not(:has(*:has(svg) ~ svg)) > div {
             background-color: #eff6ff !important;
+            border-top: 2px solid #f97316 !important;
+            border-right: 2px solid #f97316 !important;
+            border-bottom: 2px solid #f97316 !important;
+            border-left: 2px solid #f97316 !important;
+            border-radius: 0.5rem !important;
             box-sizing: border-box !important;
+            transition: border-color 0.15s ease, background-color 0.15s ease !important;
+        }
+
+        div[data-testid="stForm"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(:has(div[value])):not(:has(svg ~ svg)):not(:has(*:has(svg) ~ *:has(svg))):not(:has(svg ~ *:has(svg))):not(:has(*:has(svg) ~ svg)) > div div,
+        div[data-testid="stForm"] div[data-testid="stSelectbox"] div[data-baseweb="select"]:not(:has(div[value])):not(:has(svg ~ svg)):not(:has(*:has(svg) ~ *:has(svg))):not(:has(svg ~ *:has(svg))):not(:has(*:has(svg) ~ svg)) > div input {
+            background-color: transparent !important;
         }
 
         /* =========================================================
@@ -618,123 +612,12 @@ def inject_input_highlight_css():
             border: 1px solid rgba(49, 51, 63, 0.22) !important;
         }
 
-        /* 0-height 동기화 스크립트 iframe 여백 완전 제거 */
-        div[data-testid="stElementContainer"]:has(iframe[height="0"]),
-        div.element-container:has(iframe[height="0"]) {
-            height: 0px !important;
-            min-height: 0px !important;
-            margin: 0px !important;
-            padding: 0px !important;
-            overflow: hidden !important;
-        }
-
         .alg-hidden-anchor {
             display: none;
         }
         </style>
         """,
         unsafe_allow_html=True
-    )
-
-
-def inject_realtime_field_observer(form_ver, item_count):
-    """
-    st-key 클래스 유무와 무관하게 data-testid="stTextInput" 및 data-testid="stSelectbox"를 직접 감지하여:
-      1) 외부 생산업체명(노랑), 당사 납품 제품명(파랑): 빈칸이면 음영+주황 테두리, 한글 조합('ㅇ') 포함 1자라도 입력 즉시 음영 해제
-      2) 식품유형(파랑): '선택하세요' 상태이면 음영+주황 테두리, 실제 식품유형 선택 즉시 음영 해제
-    를 실시간 동기화합니다.
-    """
-    components.html(
-        f"""
-        <!-- sync_v{form_ver}_cnt{item_count} -->
-        <script>
-        (function() {{
-            const doc = (window.parent && window.parent.document) ? window.parent.document : null;
-            if (!doc) return;
-
-            function syncTextInputs() {{
-                const wraps = doc.querySelectorAll('div[data-testid="stTextInput"]');
-                wraps.forEach(function(wrap) {{
-                    const inp = wrap.querySelector('input');
-                    if (!inp) return;
-                    const ph = inp.getAttribute('placeholder') || '';
-                    const lbl = (wrap.innerText || wrap.textContent || '');
-                    let tone = '';
-                    if (ph.includes('OO식품') || lbl.includes('외부 생산업체명')) {{
-                        tone = 'yellow';
-                    }} else if (ph.includes('고소한 아몬드') || lbl.includes('당사 납품 제품명')) {{
-                        tone = 'blue';
-                    }} else {{
-                        return;
-                    }}
-
-                    wrap.setAttribute('data-oem-tone', tone);
-                    wrap.setAttribute('data-oem-sync', '1');
-
-                    const updateVal = function(isComposingNow) {{
-                        const hasText = (inp.value && inp.value.length > 0) || isComposingNow === true;
-                        const nextEmpty = hasText ? '0' : '1';
-                        if (wrap.getAttribute('data-oem-empty') !== nextEmpty) {{
-                            wrap.setAttribute('data-oem-empty', nextEmpty);
-                        }}
-                    }};
-
-                    updateVal(false);
-
-                    if (!inp.dataset.oemBound) {{
-                        inp.dataset.oemBound = '1';
-                        inp.addEventListener('input', function() {{ updateVal(false); }});
-                        inp.addEventListener('keyup', function() {{ updateVal(false); }});
-                        inp.addEventListener('change', function() {{ updateVal(false); }});
-                        inp.addEventListener('compositionstart', function() {{ updateVal(true); }});
-                        inp.addEventListener('compositionupdate', function(e) {{
-                            updateVal(Boolean(e && e.data && e.data.length > 0));
-                        }});
-                        inp.addEventListener('compositionend', function() {{ updateVal(false); }});
-                    }}
-                }});
-            }}
-
-            function syncFoodTypeSelects() {{
-                const boxes = doc.querySelectorAll('div[data-testid="stSelectbox"]');
-                boxes.forEach(function(wrap) {{
-                    const lbl = (wrap.innerText || wrap.textContent || '');
-                    if (!lbl.includes('식품유형')) return;
-                    const sel = wrap.querySelector('div[data-baseweb="select"]');
-                    if (!sel) return;
-                    const txt = (sel.innerText || sel.textContent || '').trim();
-                    const isUnselected = (txt.length === 0 || txt.includes('선택하세요'));
-                    const nextEmpty = isUnselected ? '1' : '0';
-                    wrap.setAttribute('data-oem-sync', '1');
-                    if (wrap.getAttribute('data-oem-empty') !== nextEmpty) {{
-                        wrap.setAttribute('data-oem-empty', nextEmpty);
-                    }}
-                }});
-            }}
-
-            function syncAll() {{
-                syncTextInputs();
-                syncFoodTypeSelects();
-            }}
-
-            syncAll();
-
-            if (window.parent.__oemFieldObserver) {{
-                window.parent.__oemFieldObserver.disconnect();
-            }}
-            const observer = new MutationObserver(function() {{
-                syncAll();
-            }});
-            observer.observe(doc.body, {{
-                childList: true,
-                subtree: true,
-                characterData: true
-            }});
-            window.parent.__oemFieldObserver = observer;
-        }})();
-        </script>
-        """,
-        height=0
     )
 
 
@@ -903,7 +786,7 @@ if not is_admin:
     연세유업에 완제품을 생산·납품하시는 협력업체(제조원)에서는 아래 두 영역의 차이를 확인하신 후 입력·체크하여 하단의 <strong>[작성한 내용 제출하기]</strong> 버튼을 눌러주시기 바랍니다.<br>
     &nbsp;&nbsp;• <strong>1번 상단 (연노랑 입력·체크칸)</strong> : <span style="background-color:#fef08a; color:#78350f; font-weight:700; padding:1px 6px; border-radius:3px;">외부 생산업체명 및 귀사 공장 제조시설 전체 기준 공통 혼입문구 표시사항</span> (<em>"같은 제조시설에서 제조"</em> 주의문구용 · 공통 1회 작성)<br>
     &nbsp;&nbsp;• <strong>2번 하단 (연파랑 입력·체크칸)</strong> : <span style="background-color:#dbeafe; color:#1e3a8a; font-weight:700; padding:1px 6px; border-radius:3px;">당사 납품 개별 제품의 제품명·식품유형 및 직접 들어가는 알레르기 함유 물질</span> (<em>"OO 함유"</em> 표시용 · 제품마다 각각 작성)<br>
-    &nbsp;&nbsp;※ 아직 입력·체크하지 않은 필수 칸은 <strong>배경 음영(연노랑·연파랑)과 <span style="color:#ea580c;">주황색 테두리</span></strong>로 표시되며, 내용을 입력하거나 체크하시면 음영이 사라지고 기본 회색 테두리로 바뀝니다.
+    &nbsp;&nbsp;※ 아직 입력·체크하지 않은 필수 칸은 <strong>배경 음영(연노랑·연파랑)과 <span style="color:#ea580c;">주황색 테두리</span></strong>로 표시되며, 내용을 입력·선택·체크하시면 음영이 사라지고 제출 완료 시 모든 입력칸이 자동 초기화됩니다.
     </div>
     """, unsafe_allow_html=True)
 
@@ -931,8 +814,23 @@ if not is_admin:
     pv = int(st.session_state.phrase_ver)
 
     def reset_all_form():
-        """폼 버전(form_ver)을 올려 모든 체크박스와 텍스트 입력칸을 충돌 없이 즉시 초기화합니다."""
-        st.session_state.form_ver = int(st.session_state.get("form_ver", 0)) + 1
+        """제출 완료 또는 초기화 버튼 클릭 시 모든 입력값·선택값·체크박스·제품 개수를 초기 상태로 완전히 비웁니다."""
+        next_fv = int(st.session_state.get("form_ver", 0)) + 1
+        stale_prefixes = (
+            "vendor_name_v",
+            "chk_",
+            "cross_phrase_v",
+            "item_count_num_v",
+            "p_name_",
+            "p_type_",
+            "algbox_",
+            "oem_batch_form_v",
+        )
+        for k in list(st.session_state.keys()):
+            if any(str(k).startswith(pfx) for pfx in stale_prefixes):
+                del st.session_state[k]
+
+        st.session_state.form_ver = next_fv
         st.session_state.phrase_ver = 0
         st.session_state.item_count = 1
         st.session_state.oem_vendor_name = ""
@@ -943,7 +841,7 @@ if not is_admin:
         st.session_state.oem_items = [{} for _ in range(100)]
 
     # 전체 입력 요소를 단일 st.form 안에 배치하여 체크박스 연속 클릭 시 끊김이 전혀 없도록 구성
-    with st.form(key=f"oem_batch_form_v{fv}", border=False):
+    with st.form(key=f"oem_batch_form_v{fv}", clear_on_submit=False, border=False):
 
         # ====================================================
         # 1️⃣ 업체명 + 취급 알레르기 혼입문구 표시사항 (미입력·미체크 시 연노랑 음영 -> 입력·체크 시 음영 제거)
@@ -1086,11 +984,11 @@ if not is_admin:
                     key=f"p_name_{i}_v{fv}"
                 )
             with p_top2:
-                def_t_idx = FOOD_TYPES.index(saved_p["type"]) if saved_p.get("type") in FOOD_TYPES else 0
                 p_type = st.selectbox(
                     "🥛 식품유형 (타이핑하여 검색 가능, 필수)",
                     options=FOOD_TYPES,
-                    index=def_t_idx,
+                    index=None,
+                    placeholder=FOOD_TYPE_PLACEHOLDER,
                     key=f"p_type_{i}_v{fv}"
                 )
 
@@ -1120,7 +1018,7 @@ if not is_admin:
 
             products_collected.append({
                 "name": p_name.strip(),
-                "type": p_type,
+                "type": (p_type or "").strip(),
                 "cur_alg": p_cur_sel,
                 "new_alg": p_new_sel
             })
@@ -1140,11 +1038,8 @@ if not is_admin:
             reset_all_form()
             st.rerun()
 
-    # 외부 생산업체명(노랑), 제품명(파랑), 식품유형(파랑) 실시간 입력·선택 상태 동기화
-    inject_realtime_field_observer(fv, st.session_state.item_count)
-
     # ----------------------------------------------------
-    # 폼 버튼 이벤트 일괄 처리 (미리보기 / 제품 개수 변경 / 최종 제출 공통으로 현재 입력값 보존)
+    # 폼 버튼 이벤트 일괄 처리 (미리보기 / 제품 개수 변경 / 최종 제출 시 저장 후 전체 초기화)
     # ----------------------------------------------------
     def persist_current_form_inputs():
         st.session_state.oem_vendor_name = vendor_name
@@ -1165,7 +1060,10 @@ if not is_admin:
     if apply_count_btn:
         persist_current_form_inputs()
         st.session_state.cross_final_phrase = cross_final_input
-        st.session_state.item_count = max(1, int(desired_count))
+        next_cnt = max(1, int(desired_count))
+        for clear_idx in range(next_cnt, 100):
+            st.session_state.oem_items[clear_idx] = {}
+        st.session_state.item_count = next_cnt
         st.rerun()
 
     if add_one_btn:
@@ -1201,7 +1099,7 @@ if not is_admin:
                 has_err = True
 
         for idx, item in enumerate(products_collected):
-            if not item["name"] or item["type"] == "선택하세요 (검색 가능)":
+            if not item["name"] or not item["type"] or item["type"] == FOOD_TYPE_PLACEHOLDER:
                 st.error(f"❌ [납품 제품 {idx + 1}] 필수 항목(제품명, 식품유형)이 누락되었습니다.")
                 has_err = True
 
@@ -1259,7 +1157,7 @@ if not is_admin:
                 load_submission_data.clear()
                 reset_all_form()
                 st.session_state["submit_success_msg"] = (
-                    f"🎉 [{submitted_vendor}] 총 {len(rows_to_append)}개 제품의 알레르기 함유 정보 및 공통 혼입문구가 정상 제출되었습니다! 협조해 주셔서 감사합니다."
+                    f"🎉 [{submitted_vendor}] 총 {len(rows_to_append)}개 제품의 알레르기 함유 정보 및 공통 혼입문구가 정상 제출되었습니다! (입력 화면이 초기화되었습니다)"
                 )
                 st.rerun()
             else:

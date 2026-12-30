@@ -9,7 +9,7 @@ from google.oauth2.credentials import Credentials
 # ==========================================
 # 1. 시스템 및 시트 설정
 # ==========================================
-st.set_page_config(page_title="외부생산업체 알레르기 및 표시사항 취합 시스템", layout="wide")
+st.set_page_config(page_title="외부생산업체 알레르기 취합 시스템", layout="wide")
 
 try:
     SHEET_ID = st.secrets["GOOGLE_SHEET_ID"]
@@ -22,18 +22,16 @@ ADMIN_PASSWORD = "2082"
 SUBMISSION_SHEET_NAME = "제출내역"
 MASTER_SHEET_CANDIDATES = ("외부업체 명단", "외부제품 명단")
 
-# 구글 시트 '제출내역' A1:L1 (12개 컬럼)
+# 구글 시트 '제출내역' A1:J1 (10개 컬럼 — 원재료명 제외, 알레르기 전용)
 SUBMISSION_HEADERS = [
     "외부생산업체명",
-    "공통혼입_1기존",
-    "공통혼입_2신규4종추가",
-    "공통혼입_3제거",
+    "공통혼입_1최신(22종)",
+    "공통혼입_2신규추가(4종)",
     "공통혼입_최종표기문구",
     "제품명",
     "식품유형",
-    "원재료명(표시사항)",
-    "기존알레르기_함유",
-    "신규알레르기_함유",
+    "현행알레르기_함유(22종)",
+    "신규알레르기_함유(4종)",
     "최종알레르기_함유표시",
     "제출일시"
 ]
@@ -181,47 +179,25 @@ FOOD_TYPES = [
 NONE_OPTION = "🟩 해당없음 (안전)"
 CROSS_NONE_OPTION = "🟩 해당없음"
 
-OLD_ALLERGENS = [
-    NONE_OPTION, "난류(가금류)", "우유", "메밀", "땅콩", "대두", "밀", "고등어", "게", "새우",
-    "돼지고기", "복숭아", "토마토", "아황산류", "호두", "닭고기", "쇠고기", "오징어", "조개류(굴, 전복, 홍합 포함)", "잣"
+# 현행 법정 알레르기 유발물질 22종 (조개류, 굴, 전복, 홍합 각각 개별 분리)
+CURRENT_ALLERGENS_22 = [
+    NONE_OPTION,
+    "난류(가금류)", "우유", "메밀", "땅콩", "대두", "밀", "고등어", "게", "새우",
+    "돼지고기", "복숭아", "토마토", "아황산류", "호두", "닭고기", "쇠고기", "오징어",
+    "조개류", "굴", "전복", "홍합", "잣"
 ]
 
-NEW_ALLERGENS = [
-    NONE_OPTION, "참깨", "들깨", "아몬드", "캐슈넛"
+# 신규 추가 알레르기 유발물질 4종 (합계 26종)
+NEW_ALLERGENS_4 = [
+    NONE_OPTION,
+    "참깨", "들깨", "아몬드", "캐슈넛"
 ]
 
 # 공통 혼입 선택지 분리:
-# - 1. 기존 / 3. 제거: 기존 알레르기 19종만 상시 노출
-# - 2. 신규: 신규 알레르기 4종만 상시 노출
-OLD_CROSS_ALLERGENS = [CROSS_NONE_OPTION] + OLD_ALLERGENS[1:]
-NEW_CROSS_ALLERGENS = [CROSS_NONE_OPTION] + NEW_ALLERGENS[1:]
-
-# 원재료명 텍스트 내 잠복 알레르기 자동 점검 키워드 사전
-ALLERGEN_KEYWORD_RULES = {
-    "난류(가금류)": ["난류", "계란", "달걀", "전란", "난백", "난황", "알부민", "오리알", "메추리알"],
-    "우유": ["우유", "원유", "유크림", "버터", "치즈", "분유", "유청", "유당", "카제인", "연유", "유단백"],
-    "메밀": ["메밀"],
-    "땅콩": ["땅콩", "피넛", "낙화생"],
-    "대두": ["대두", "콩기름", "두유", "두부", "된장", "간장", "대두레시틴", "분리대두단백"],
-    "밀": ["밀가루", "소맥", "글루텐", "밀단백", "통밀", "듀럼밀"],
-    "고등어": ["고등어"],
-    "게": ["꽃게", "홍게", "대게", "게살", "게추출"],
-    "새우": ["새우"],
-    "돼지고기": ["돼지고기", "돈육", "돈지", "베이컨", "라드", "돼지"],
-    "복숭아": ["복숭아", "백도", "황도"],
-    "토마토": ["토마토", "케첩"],
-    "아황산류": ["아황산", "메타중아황산", "산성아황산", "차아황산"],
-    "호두": ["호두"],
-    "닭고기": ["닭고기", "계육", "치킨"],
-    "쇠고기": ["쇠고기", "소고기", "우육", "우지", "비프"],
-    "오징어": ["오징어"],
-    "조개류(굴, 전복, 홍합 포함)": ["조개", "전복", "홍합", "바지락", "가리비", "모시조개", "재첩", "소라", "꼬막", "굴추출", "굴소스"],
-    "잣": ["잣"],
-    "참깨": ["참깨", "참기름", "흑임자", "검은깨", "통깨", "볶음깨", "참깨유"],
-    "들깨": ["들깨", "들기름", "생들깨", "들깨유", "수임"],
-    "아몬드": ["아몬드"],
-    "캐슈넛": ["캐슈넛", "캐슈너트", "캐슈"]
-}
+# - 1. 최신 혼입 알레르기: 현행 22종 상시 노출
+# - 2. 신규 추가 혼입 알레르기: 신규 4종 상시 노출
+LATEST_CROSS_ALLERGENS = [CROSS_NONE_OPTION] + CURRENT_ALLERGENS_22[1:]
+NEW_CROSS_ALLERGENS = [CROSS_NONE_OPTION] + NEW_ALLERGENS_4[1:]
 
 
 def get_google_creds():
@@ -530,13 +506,12 @@ def get_korean_object_particle(word):
     return "을(를)"
 
 
-def compute_final_cross_allergens(old_list, add_list, remove_list):
-    """(1. 기존 + 2. 신규4종 - 3. 제거) 순서로 최종 공통 혼입 대상 물질 리스트를 산출합니다."""
-    ordered_base = OLD_ALLERGENS[1:] + NEW_ALLERGENS[1:]
-    old_set = {x for x in old_list if "해당없음" not in str(x)}
+def compute_final_cross_allergens(latest_list, add_list):
+    """(1. 최신 혼입 22종 + 2. 신규 추가 4종) 순서로 최종 공통 혼입 대상 물질 리스트를 산출합니다."""
+    ordered_base = CURRENT_ALLERGENS_22[1:] + NEW_ALLERGENS_4[1:]
+    latest_set = {x for x in latest_list if "해당없음" not in str(x)}
     add_set = {x for x in add_list if "해당없음" not in str(x)}
-    rem_set = {x for x in remove_list if "해당없음" not in str(x)}
-    final_set = (old_set | add_set) - rem_set
+    final_set = latest_set | add_set
     return [a for a in ordered_base if a in final_set]
 
 
@@ -549,11 +524,11 @@ def build_standard_cross_phrase(final_allergen_list):
     return f"이 제품은 {joined}{josa} 사용한 제품과 같은 제조시설에서 제조하고 있습니다."
 
 
-def build_combined_contain_display(old_list, new_list):
-    """제품별 기존 알레르기 + 신규 4종 알레르기 함유 항목을 합쳐 포장지 표시용 문자열을 만듭니다."""
-    ordered_base = OLD_ALLERGENS[1:] + NEW_ALLERGENS[1:]
+def build_combined_contain_display(current_list, new_list):
+    """제품별 현행 알레르기(22종) + 신규 알레르기(4종) 함유 항목을 합쳐 포장지 표시용 문자열을 만듭니다."""
+    ordered_base = CURRENT_ALLERGENS_22[1:] + NEW_ALLERGENS_4[1:]
     combined_set = {
-        x for x in (list(old_list) + list(new_list))
+        x for x in (list(current_list) + list(new_list))
         if x and "해당없음" not in str(x)
     }
     ordered = [a for a in ordered_base if a in combined_set]
@@ -568,7 +543,7 @@ def render_inline_checkbox_box(
     default_selected,
     key_prefix,
     none_option_label,
-    grid_cols=2,
+    grid_cols=3,
     subtitle=""
 ):
     """
@@ -608,25 +583,6 @@ def render_inline_checkbox_box(
     return checked_results
 
 
-def detect_allergens_in_ingredients(ingredients_text):
-    """원재료명 텍스트에서 의심되는 알레르기 유발물질을 탐지합니다 (코코아버터·땅콩버터 등 비우유 버터 예외 반영)."""
-    raw_text = str(ingredients_text or "").strip()
-    if not raw_text:
-        return []
-    milk_scan_text = re.sub(r'(?:코코아|시어|땅콩|피넛|아몬드|캐슈)\s*버터', '', raw_text)
-
-    detected = []
-    for allergen, keywords in ALLERGEN_KEYWORD_RULES.items():
-        scan_target = milk_scan_text if allergen == "우유" else raw_text
-        matched_kws = [kw for kw in keywords if kw in scan_target]
-        if allergen == "조개류(굴, 전복, 홍합 포함)" and not matched_kws:
-            if re.search(r'(?:^|[,(\s/])굴(?:[,)\s/]|추출|농축|분말|$)', raw_text):
-                matched_kws.append("굴")
-        if matched_kws:
-            detected.append((allergen, matched_kws))
-    return detected
-
-
 def convert_df_to_csv(df):
     return df.to_csv(index=False).encode('utf-8-sig')
 
@@ -663,9 +619,9 @@ is_admin = (user_pw == ADMIN_PASSWORD)
 
 if not is_admin:
     # ----------------------------------------------------
-    # [프론트엔드] 외부 생산 협력업체(OEM) 일괄 제출 폼 (전체 체크박스 상시 노출)
+    # [프론트엔드] 외부 생산 협력업체(OEM) 일괄 제출 폼 (원재료명 제외 · 알레르기 전용)
     # ----------------------------------------------------
-    st.title("🏭 외부생산업체 신규 알레르기(4종) 및 제품별 표시사항 등록 시스템")
+    st.title("🏭 외부생산업체 신규 알레르기(4종) 및 제품별 알레르기 등록 시스템")
 
     if st.session_state.get("submit_success_msg"):
         st.success(st.session_state.pop("submit_success_msg"))
@@ -673,9 +629,9 @@ if not is_admin:
 
     st.markdown("""
     <div style="background-color: #f0f7ff; padding: 16px 18px; border-radius: 8px; border-left: 5px solid #0056b3; margin-bottom: 18px; line-height: 1.6;">
-    <strong>📢 [안내] 신규 알레르기 유발물질 4종 추가에 따른 외부생산 완제품 표시사항 조사</strong><br>
-    식약처 표시기준 개정에 따라 알레르기 유발물질 의무 표시 대상에 <strong>신규 4종(참깨, 들깨, 아몬드, 캐슈넛)</strong>이 추가됩니다.<br>
-    연세유업 제품을 생산하시는 협력업체(제조원)에서는 <strong>① 업체명 및 취급 알레르기 혼입문구 표시사항(기존 / 신규 / 제거 — 공통 1회 체크)</strong>과 <strong>② 생산 중인 당사 제품별 표시 원재료명 및 알레르기 함유 물질</strong>을 체크하신 뒤 하단의 <strong>[작성한 내용 제출하기]</strong> 버튼을 눌러주시기 바랍니다.
+    <strong>📢 [안내] 신규 알레르기 유발물질 4종 추가에 따른 외부생산 완제품 알레르기 표시사항 조사</strong><br>
+    식약처 표시기준 개정에 따라 알레르기 유발물질 의무 표시 대상이 현행 22종에서 <strong>신규 4종(참깨, 들깨, 아몬드, 캐슈넛)을 포함한 26종</strong>으로 확대됩니다.<br>
+    연세유업 제품을 생산하시는 협력업체(제조원)에서는 <strong>① 업체명 및 취급 알레르기 혼입문구 표시사항(최신 혼입 / 신규 추가 — 공통 1회 체크)</strong>과 <strong>② 생산 중인 당사 각 제품별 알레르기 함유 물질</strong>만 체크하신 뒤 하단의 <strong>[작성한 내용 제출하기]</strong> 버튼을 눌러주시기 바랍니다.
     </div>
     """, unsafe_allow_html=True)
 
@@ -688,20 +644,16 @@ if not is_admin:
         st.session_state.item_count = 1
     if "oem_vendor_name" not in st.session_state:
         st.session_state.oem_vendor_name = ""
-    if "cross_1_old" not in st.session_state:
-        st.session_state.cross_1_old = []
+    if "cross_1_latest" not in st.session_state:
+        st.session_state.cross_1_latest = []
     if "cross_2_add" not in st.session_state:
         st.session_state.cross_2_add = []
-    if "cross_3_rem" not in st.session_state:
-        st.session_state.cross_3_rem = []
     if "cross_final_phrase" not in st.session_state:
         st.session_state.cross_final_phrase = ""
     if "last_auto_phrase" not in st.session_state:
         st.session_state.last_auto_phrase = ""
     if "oem_items" not in st.session_state:
         st.session_state.oem_items = [{} for _ in range(100)]
-    if "pending_keyword_warnings" not in st.session_state:
-        st.session_state.pending_keyword_warnings = []
 
     fv = int(st.session_state.form_ver)
     pv = int(st.session_state.phrase_ver)
@@ -712,19 +664,17 @@ if not is_admin:
         st.session_state.phrase_ver = 0
         st.session_state.item_count = 1
         st.session_state.oem_vendor_name = ""
-        st.session_state.cross_1_old = []
+        st.session_state.cross_1_latest = []
         st.session_state.cross_2_add = []
-        st.session_state.cross_3_rem = []
         st.session_state.cross_final_phrase = ""
         st.session_state.last_auto_phrase = ""
         st.session_state.oem_items = [{} for _ in range(100)]
-        st.session_state.pending_keyword_warnings = []
 
     # 전체 입력 요소를 단일 st.form 안에 배치하여 체크박스 연속 클릭 시 끊김이 전혀 없도록 구성
     with st.form(key=f"oem_batch_form_v{fv}", border=False):
 
         # ====================================================
-        # 1️⃣ 업체명 + 취급 알레르기 혼입문구 표시사항 (1·2번 통합, 전 항목 상시 노출)
+        # 1️⃣ 업체명 + 취급 알레르기 혼입문구 표시사항 (공통 1회 작성, 전 항목 상시 노출)
         # ====================================================
         st.markdown("### 1️⃣ 외부 생산업체 정보 및 취급 알레르기 혼입문구 표시사항 (공통 1회 작성)")
 
@@ -735,41 +685,30 @@ if not is_admin:
             key=f"vendor_name_v{fv}"
         )
 
-        st.markdown("#### 🔄 취급 알레르기 혼입문구 표시사항 (1. 기존 / 2. 신규 / 3. 제거)")
+        st.markdown("#### 🔄 취급 알레르기 혼입문구 표시사항 (1. 최신 혼입 알레르기 / 2. 신규 추가 알레르기)")
         st.caption("💡 아래 펼쳐진 알레르기 항목을 직접 보시고 해당하는 칸에 모두 체크해 주세요. 해당 사항이 없는 구분에는 **`🟩 해당없음`**을 체크하시면 됩니다.")
 
-        c_col1, c_col2, c_col3 = st.columns([1.3, 0.85, 1.3])
+        c_col1, c_col2 = st.columns([2.1, 1.0])
         with c_col1:
-            sel_cross_old = render_inline_checkbox_box(
-                title_label="1. 기존 (현재 표시 중인 기존 19종 혼입, 필수)",
-                options=OLD_CROSS_ALLERGENS,
-                default_selected=st.session_state.cross_1_old,
+            sel_cross_latest = render_inline_checkbox_box(
+                title_label="1. 최신 혼입 알레르기 (현행 22종, 필수)",
+                options=LATEST_CROSS_ALLERGENS,
+                default_selected=st.session_state.cross_1_latest,
                 key_prefix=f"c1_v{fv}",
                 none_option_label=CROSS_NONE_OPTION,
-                grid_cols=2,
-                subtitle="현재 포장지 혼입문구에 표기 중인 항목 체크"
+                grid_cols=3,
+                subtitle="단종·제거된 물질은 제외하고, 현재 귀사 최신 기준으로 혼입 표시하는 항목만 체크하세요."
             )
 
         with c_col2:
             sel_cross_add = render_inline_checkbox_box(
-                title_label="2. 신규 (새로 추가하는 신규 4종 혼입, 필수)",
+                title_label="2. 신규 추가 혼입 알레르기 (신규 4종, 필수)",
                 options=NEW_CROSS_ALLERGENS,
                 default_selected=st.session_state.cross_2_add,
                 key_prefix=f"c2_v{fv}",
                 none_option_label=CROSS_NONE_OPTION,
                 grid_cols=1,
-                subtitle="이번에 혼입문구에 새로 추가하는 4종 체크"
-            )
-
-        with c_col3:
-            sel_cross_rem = render_inline_checkbox_box(
-                title_label="3. 제거 (이번 변경 시 없애는 기존 혼입, 필수)",
-                options=OLD_CROSS_ALLERGENS,
-                default_selected=st.session_state.cross_3_rem,
-                key_prefix=f"c3_v{fv}",
-                none_option_label=CROSS_NONE_OPTION,
-                grid_cols=2,
-                subtitle="이번 변경과 함께 삭제(제거)하는 항목 체크"
+                subtitle="이번에 혼입문구에 새로 추가하는 신규 4종을 체크하세요."
             )
 
         preview_col1, preview_col2 = st.columns([3, 7])
@@ -779,18 +718,17 @@ if not is_admin:
                 use_container_width=True
             )
         with preview_col2:
-            if st.session_state.cross_1_old or st.session_state.cross_2_add or st.session_state.cross_3_rem:
+            if st.session_state.cross_1_latest or st.session_state.cross_2_add:
                 prev_comp = compute_final_cross_allergens(
-                    st.session_state.cross_1_old,
-                    st.session_state.cross_2_add,
-                    st.session_state.cross_3_rem
+                    st.session_state.cross_1_latest,
+                    st.session_state.cross_2_add
                 )
                 st.caption(
                     f"현재 반영된 최종 혼입 물질({len(prev_comp)}종): "
                     f"**{', '.join(prev_comp) if prev_comp else '해당없음'}**"
                 )
             else:
-                st.caption("💡 아래 문구칸을 비워두셔도 **제출 시 체크하신 [1.기존 + 2.신규 - 3.제거] 항목으로 표준 혼입문구가 자동 완성·저장**됩니다.")
+                st.caption("💡 아래 문구칸을 비워두셔도 **제출 시 체크하신 [1.최신 혼입 + 2.신규 추가] 항목으로 표준 혼입문구가 자동 완성·저장**됩니다.")
 
         cross_final_input = st.text_area(
             "📌 최종 공통 혼입 표시문구 (비워두면 제출 시 자동 생성 · 자사 고유 표기 문구가 다른 경우에만 직접 기재/수정)",
@@ -803,9 +741,9 @@ if not is_admin:
         st.markdown("<hr style='border:2px solid #ddd'>", unsafe_allow_html=True)
 
         # ====================================================
-        # 2️⃣ 생산 제품 개수 설정 및 제품별 표시사항 입력 (전 항목 상시 노출)
+        # 2️⃣ 생산 제품 개수 설정 및 제품별 알레르기 함유 입력 (원재료명 입력란 제거)
         # ====================================================
-        st.markdown("### 2️⃣ 연세유업 생산 제품 개수 선택 및 제품별 표시사항 입력")
+        st.markdown("### 2️⃣ 연세유업 생산 제품 개수 선택 및 제품별 알레르기 함유 입력")
         st.caption("💡 여러 제품을 생산하시는 경우 제품 개수를 입력하고 **[입력칸 개수 적용]** 또는 **[➕ 제품 입력칸 1개 추가]**를 눌러주세요. (이미 체크·입력하신 내용은 그대로 유지됩니다.)")
 
         cnt_col1, cnt_col2, cnt_col3 = st.columns([3, 2, 2.5])
@@ -849,60 +787,36 @@ if not is_admin:
                     key=f"p_type_{i}_v{fv}"
                 )
 
-            p_ing = st.text_area(
-                "📝 제품에 표시하는 원재료명 (포장지 '원재료명' 칸에 인쇄되는 전체 성분 및 복합원재료 괄호 표기 그대로 기재, 필수)",
-                value=saved_p.get("ingredients", ""),
-                height=110,
-                placeholder="포장지 한글표시사항의 '원재료명' 칸에 실제로 표시하는 내용을 축약 없이 그대로 기재해 주세요.",
-                key=f"p_ing_{i}_v{fv}"
-            )
-
-            p_alg_col1, p_alg_col2 = st.columns([2.2, 1.1])
+            p_alg_col1, p_alg_col2 = st.columns([2.2, 1.0])
             with p_alg_col1:
-                p_old_sel = render_inline_checkbox_box(
-                    title_label=f"⚠️ [제품 {i + 1}] 기존 알레르기 함유 물질 (원재료 직접 함유 기준, 필수)",
-                    options=OLD_ALLERGENS,
-                    default_selected=saved_p.get("old_alg", []),
-                    key_prefix=f"p_oa_{i}_v{fv}",
+                p_cur_sel = render_inline_checkbox_box(
+                    title_label=f"⚠️ [제품 {i + 1}] 현행 알레르기(22종) 함유 물질 (원재료 직접 함유 기준, 필수)",
+                    options=CURRENT_ALLERGENS_22,
+                    default_selected=saved_p.get("cur_alg", []),
+                    key_prefix=f"p_ca_{i}_v{fv}",
                     none_option_label=NONE_OPTION,
                     grid_cols=4,
-                    subtitle="이 제품 원재료에 직접 함유된 기존 알레르기 항목을 모두 체크하세요."
+                    subtitle="이 제품에 직접 함유되어 'OO 함유'로 표시하는 현행 알레르기 항목을 모두 체크하세요."
                 )
             with p_alg_col2:
                 p_new_sel = render_inline_checkbox_box(
                     title_label=f"🚨 [제품 {i + 1}] 신규 알레르기(4종) 함유 물질 (필수)",
-                    options=NEW_ALLERGENS,
+                    options=NEW_ALLERGENS_4,
                     default_selected=saved_p.get("new_alg", []),
                     key_prefix=f"p_na_{i}_v{fv}",
                     none_option_label=NONE_OPTION,
                     grid_cols=2,
-                    subtitle="이 제품 원재료에 직접 함유된 신규 4종을 체크하세요."
+                    subtitle="이 제품에 직접 함유된 신규 4종 항목을 체크하세요."
                 )
 
             products_collected.append({
                 "name": p_name.strip(),
                 "type": p_type,
-                "ingredients": p_ing.strip(),
-                "old_alg": p_old_sel,
+                "cur_alg": p_cur_sel,
                 "new_alg": p_new_sel
             })
 
             st.markdown("<hr style='border:1px dashed #ccc'>", unsafe_allow_html=True)
-
-        # 직전 제출 시도에서 원재료명 키워드 누락 의심이 발견된 경우 확인 체크박스 표시
-        ignore_kw_warning = False
-        if st.session_state.pending_keyword_warnings:
-            st.warning(
-                "💡 **[제출 전 원재료명 알레르기 누락 확인]**\n\n" +
-                "\n".join(f"- {w}" for w in st.session_state.pending_keyword_warnings) +
-                "\n\n실제 함유 대상이라면 위 체크박스에 추가 체크한 뒤 다시 제출을 눌러주시고, "
-                "함유 대상이 아닌 경우(예: 단순 향료 등) 아래 확인란에 체크 후 제출해 주세요."
-            )
-            ignore_kw_warning = st.checkbox(
-                "✅ 위 원재료명 알림 내역을 확인했으며, 현재 체크한 알레르기 함유 정보가 정확하므로 그대로 제출합니다.",
-                value=False,
-                key=f"confirm_kw_override_v{fv}"
-            )
 
         submit_btn = st.form_submit_button(
             "📤 작성한 내용 제출하기",
@@ -922,15 +836,14 @@ if not is_admin:
     # ----------------------------------------------------
     def persist_current_form_inputs():
         st.session_state.oem_vendor_name = vendor_name
-        st.session_state.cross_1_old = sel_cross_old
+        st.session_state.cross_1_latest = sel_cross_latest
         st.session_state.cross_2_add = sel_cross_add
-        st.session_state.cross_3_rem = sel_cross_rem
         for idx_p, p_item in enumerate(products_collected):
             st.session_state.oem_items[idx_p] = dict(p_item)
 
     if preview_phrase_btn:
         persist_current_form_inputs()
-        comp_now = compute_final_cross_allergens(sel_cross_old, sel_cross_add, sel_cross_rem)
+        comp_now = compute_final_cross_allergens(sel_cross_latest, sel_cross_add)
         auto_p = build_standard_cross_phrase(comp_now)
         st.session_state.cross_final_phrase = auto_p
         st.session_state.last_auto_phrase = auto_p
@@ -965,9 +878,8 @@ if not is_admin:
             has_err = True
 
         for label_nm, sel_vals in [
-            ("1. 기존 혼입 항목", sel_cross_old),
-            ("2. 신규(4종) 추가 혼입 항목", sel_cross_add),
-            ("3. 제거 혼입 항목", sel_cross_rem)
+            ("1. 최신 혼입 알레르기(22종)", sel_cross_latest),
+            ("2. 신규 추가 혼입 알레르기(4종)", sel_cross_add)
         ]:
             if not sel_vals:
                 st.error(f"❌ [1번 혼입문구] '{label_nm}'에서 해당하는 항목을 체크해 주세요. (없으면 '🟩 해당없음' 체크)")
@@ -976,26 +888,16 @@ if not is_admin:
                 st.error(f"❌ [1번 혼입문구] '{label_nm}'에서 '🟩 해당없음'과 알레르기 물질을 동시에 체크할 수 없습니다. '해당없음' 체크를 해제해 주세요.")
                 has_err = True
 
-        overlap_add_rem = (
-            {x for x in sel_cross_add if "해당없음" not in str(x)} &
-            {x for x in sel_cross_rem if "해당없음" not in str(x)}
-        )
-        if overlap_add_rem:
-            st.error(f"❌ [1번 혼입문구] 동일 물질({', '.join(overlap_add_rem)})을 '2. 신규'와 '3. 제거'에 동시에 체크할 수 없습니다.")
-            has_err = True
-
-        kw_warnings_found = []
-
         for idx, item in enumerate(products_collected):
-            if not item["name"] or item["type"] == "선택하세요 (검색 가능)" or not item["ingredients"]:
-                st.error(f"❌ [생산 제품 {idx + 1}] 필수 항목(제품명, 식품유형, 제품에 표시하는 원재료명)이 누락되었습니다.")
+            if not item["name"] or item["type"] == "선택하세요 (검색 가능)":
+                st.error(f"❌ [생산 제품 {idx + 1}] 필수 항목(제품명, 식품유형)이 누락되었습니다.")
                 has_err = True
 
-            if not item["old_alg"]:
-                st.error(f"❌ [생산 제품 {idx + 1}] 기존 알레르기 함유 물질을 체크해 주세요. (없으면 '🟩 해당없음 (안전)' 체크)")
+            if not item["cur_alg"]:
+                st.error(f"❌ [생산 제품 {idx + 1}] 현행 알레르기(22종) 함유 물질을 체크해 주세요. (없으면 '🟩 해당없음 (안전)' 체크)")
                 has_err = True
-            elif NONE_OPTION in item["old_alg"] and len(item["old_alg"]) > 1:
-                st.error(f"❌ [생산 제품 {idx + 1}] 기존 알레르기에서 '🟩 해당없음 (안전)'과 알레르기 물질을 동시에 체크할 수 없습니다.")
+            elif NONE_OPTION in item["cur_alg"] and len(item["cur_alg"]) > 1:
+                st.error(f"❌ [생산 제품 {idx + 1}] 현행 알레르기(22종)에서 '🟩 해당없음 (안전)'과 알레르기 물질을 동시에 체크할 수 없습니다.")
                 has_err = True
 
             if not item["new_alg"]:
@@ -1005,22 +907,8 @@ if not is_admin:
                 st.error(f"❌ [생산 제품 {idx + 1}] 신규 알레르기(4종)에서 '🟩 해당없음 (안전)'과 알레르기 물질을 동시에 체크할 수 없습니다.")
                 has_err = True
 
-            if item["ingredients"]:
-                suspected = detect_allergens_in_ingredients(item["ingredients"])
-                checked_set = {x for x in (item["old_alg"] + item["new_alg"]) if "해당없음" not in str(x)}
-                unselected = [f"{alg}(원재료 키워드: {', '.join(kws)})" for alg, kws in suspected if alg not in checked_set]
-                if unselected:
-                    kw_warnings_found.append(f"**[생산 제품 {idx + 1}: {item['name'] or '미입력'}]** {', '.join(unselected)}")
-
         if not has_err:
-            if kw_warnings_found and not ignore_kw_warning:
-                st.session_state.pending_keyword_warnings = kw_warnings_found
-                st.session_state.cross_final_phrase = cross_final_input
-                st.rerun()
-
-            st.session_state.pending_keyword_warnings = []
-
-            comp_final = compute_final_cross_allergens(sel_cross_old, sel_cross_add, sel_cross_rem)
+            comp_final = compute_final_cross_allergens(sel_cross_latest, sel_cross_add)
             auto_final_phrase = build_standard_cross_phrase(comp_final)
             typed_phrase = cross_final_input.strip()
             if not typed_phrase or typed_phrase == st.session_state.last_auto_phrase:
@@ -1030,39 +918,36 @@ if not is_admin:
 
             submitted_vendor = vendor_name.strip()
             now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            c1_str = format_allergen_list(sel_cross_old)
+            c1_str = format_allergen_list(sel_cross_latest)
             c2_str = format_allergen_list(sel_cross_add)
-            c3_str = format_allergen_list(sel_cross_rem)
 
             rows_to_append = []
             for item in products_collected:
-                contain_disp = build_combined_contain_display(item["old_alg"], item["new_alg"])
-                # 구글 시트 '제출내역' A~L열 (12개 컬럼):
-                # A:외부생산업체명, B:공통혼입_1기존, C:공통혼입_2신규4종추가, D:공통혼입_3제거, E:공통혼입_최종표기문구,
-                # F:제품명, G:식품유형, H:원재료명(표시사항), I:기존알레르기_함유, J:신규알레르기_함유, K:최종알레르기_함유표시, L:제출일시
+                contain_disp = build_combined_contain_display(item["cur_alg"], item["new_alg"])
+                # 구글 시트 '제출내역' A~J열 (10개 컬럼):
+                # A:외부생산업체명, B:공통혼입_1최신(22종), C:공통혼입_2신규추가(4종), D:공통혼입_최종표기문구,
+                # E:제품명, F:식품유형, G:현행알레르기_함유(22종), H:신규알레르기_함유(4종), I:최종알레르기_함유표시, J:제출일시
                 rows_to_append.append([
                     submitted_vendor,
                     c1_str,
                     c2_str,
-                    c3_str,
                     final_cross_clean,
                     item["name"],
                     item["type"],
-                    item["ingredients"],
-                    format_allergen_list(item["old_alg"]),
+                    format_allergen_list(item["cur_alg"]),
                     format_allergen_list(item["new_alg"]),
                     contain_disp,
                     now_str
                 ])
 
-            with st.spinner(f"총 {len(rows_to_append)}개 제품의 표시사항 데이터를 저장 중입니다..."):
+            with st.spinner(f"총 {len(rows_to_append)}개 제품의 알레르기 데이터를 저장 중입니다..."):
                 res = append_rows_to_sheet(rows_to_append)
 
             if res is True:
                 load_submission_data.clear()
                 reset_all_form()
                 st.session_state["submit_success_msg"] = (
-                    f"🎉 [{submitted_vendor}] 총 {len(rows_to_append)}개 제품의 표시사항 및 공통 혼입문구가 정상 제출되었습니다! 협조해 주셔서 감사합니다."
+                    f"🎉 [{submitted_vendor}] 총 {len(rows_to_append)}개 제품의 알레르기 함유 정보 및 공통 혼입문구가 정상 제출되었습니다! 협조해 주셔서 감사합니다."
                 )
                 st.rerun()
             else:
@@ -1074,7 +959,7 @@ else:
     # ----------------------------------------------------
     col_adm_title, col_adm_refresh = st.columns([8, 2])
     with col_adm_title:
-        st.title("🛡️ 외부생산(OEM) 표시사항·혼입문구 취합 현황 대시보드")
+        st.title("🛡️ 외부생산(OEM) 알레르기·혼입문구 취합 현황 대시보드")
     with col_adm_refresh:
         st.markdown("<div style='margin-top: 22px;'></div>", unsafe_allow_html=True)
         if st.button("🔄 최신 시트 데이터 새로고침", use_container_width=True):
@@ -1087,8 +972,19 @@ else:
     sub_df = pd.DataFrame()
     if not raw_df.empty:
         sub_df = raw_df.copy()
-        if "공통혼입_2신규4종추가" not in sub_df.columns and "공통혼입_2신규추가" in sub_df.columns:
-            sub_df["공통혼입_2신규4종추가"] = sub_df["공통혼입_2신규추가"]
+        # 이전 시트 헤더 하위 호환 매핑
+        if "공통혼입_1최신(22종)" not in sub_df.columns and "공통혼입_1기존" in sub_df.columns:
+            sub_df["공통혼입_1최신(22종)"] = sub_df["공통혼입_1기존"]
+        if "공통혼입_2신규추가(4종)" not in sub_df.columns:
+            for old_c in ("공통혼입_2신규4종추가", "공통혼입_2신규추가"):
+                if old_c in sub_df.columns:
+                    sub_df["공통혼입_2신규추가(4종)"] = sub_df[old_c]
+                    break
+        if "현행알레르기_함유(22종)" not in sub_df.columns and "기존알레르기_함유" in sub_df.columns:
+            sub_df["현행알레르기_함유(22종)"] = sub_df["기존알레르기_함유"]
+        if "신규알레르기_함유(4종)" not in sub_df.columns and "신규알레르기_함유" in sub_df.columns:
+            sub_df["신규알레르기_함유(4종)"] = sub_df["신규알레르기_함유"]
+
         for col in SUBMISSION_HEADERS:
             if col not in sub_df.columns:
                 sub_df[col] = ""
@@ -1125,15 +1021,14 @@ else:
         for rep_v, grp in sub_df.groupby("_통합제출업체명", sort=False):
             latest = grp.iloc[-1]
             unique_prods = list(dict.fromkeys([str(p).strip() for p in grp["제품명"].tolist() if str(p).strip()]))
-            new4_prod_cnt = sum(1 for _, r in grp.iterrows() if has_any_new4(r.get("신규알레르기_함유", "")))
+            new4_prod_cnt = sum(1 for _, r in grp.iterrows() if has_any_new4(r.get("신규알레르기_함유(4종)", "")))
             sub_vendor_summary_list.append({
                 "외부생산업체명": rep_v,
                 "생산 제품 수": len(grp),
                 "고유 제품명 수": len(unique_prods),
                 "신규4종 함유 제품 수": new4_prod_cnt,
-                "1. 기존 혼입": latest.get("공통혼입_1기존", ""),
-                "2. 신규(4종) 추가": latest.get("공통혼입_2신규4종추가", ""),
-                "3. 제거 항목": latest.get("공통혼입_3제거", ""),
+                "1. 최신 혼입(22종)": latest.get("공통혼입_1최신(22종)", ""),
+                "2. 신규 추가(4종)": latest.get("공통혼입_2신규추가(4종)", ""),
                 "최종 공통 혼입 표시문구": latest.get("공통혼입_최종표기문구", ""),
                 "생산 제품 목록": ", ".join(unique_prods),
                 "최근 제출일시": latest.get("제출일시", "")
@@ -1143,7 +1038,7 @@ else:
 
     admin_tab1, admin_tab2, admin_tab3 = st.tabs([
         "📊 1. 업체 제출 현황 및 진행률 (미제출 확인)",
-        "📦 2. 업체별 생산 제품 수 & 전체 제품 명단",
+        "📦 2. 업체별 생산 제품 수 & 전체 제품 알레르기 명단",
         "🔄 3. 업체별 공통 혼입문구 한눈에 보기"
     ])
 
@@ -1164,7 +1059,7 @@ else:
             new4_v_cnt = (
                 sum(
                     1 for _, r in sub_vendor_summary_df.iterrows()
-                    if has_any_new4(r.get("2. 신규(4종) 추가", "")) or int(r.get("신규4종 함유 제품 수", 0)) > 0
+                    if has_any_new4(r.get("2. 신규 추가(4종)", "")) or int(r.get("신규4종 함유 제품 수", 0)) > 0
                 )
                 if not sub_vendor_summary_df.empty else 0
             )
@@ -1175,7 +1070,7 @@ else:
             if not sub_vendor_summary_df.empty:
                 st.markdown("#### 🟢 현재 제출 완료 업체 목록")
                 st.dataframe(
-                    sub_vendor_summary_df[["외부생산업체명", "생산 제품 수", "2. 신규(4종) 추가", "최종 공통 혼입 표시문구", "생산 제품 목록", "최근 제출일시"]],
+                    sub_vendor_summary_df[["외부생산업체명", "생산 제품 수", "2. 신규 추가(4종)", "최종 공통 혼입 표시문구", "생산 제품 목록", "최근 제출일시"]],
                     use_container_width=True,
                     hide_index=True
                 )
@@ -1238,7 +1133,7 @@ else:
                         "명단 업체명": m_rep,
                         "실제 제출 업체명": sub_names,
                         "제출 제품 수": total_p_cnt,
-                        "신규(4종) 혼입추가": latest_r.get("2. 신규(4종) 추가", ""),
+                        "신규(4종) 혼입추가": latest_r.get("2. 신규 추가(4종)", ""),
                         "제출 제품 목록": ", ".join([r["생산 제품 목록"] for r in matched_rows if r["생산 제품 목록"]]),
                         "최근 제출일시": latest_r.get("최근 제출일시", ""),
                         "비고": ", ".join(ref_notes)
@@ -1310,7 +1205,7 @@ else:
                         )
 
     # ==========================================================
-    # [탭 2] 업체별 생산 제품 수 요약 & 전체 제품 명단 쭉 보기
+    # [탭 2] 업체별 생산 제품 수 요약 & 전체 제품 알레르기 명단 쭉 보기
     # ==========================================================
     with admin_tab2:
         if sub_df.empty:
@@ -1329,14 +1224,14 @@ else:
             st.dataframe(count_view_df, use_container_width=True, hide_index=True)
 
             st.markdown("---")
-            st.markdown(f"### 📋 전체 외부생산 제품 표시사항 명단 (총 {len(sub_df)}개 제품)")
+            st.markdown(f"### 📋 전체 외부생산 제품 알레르기 함유 명단 (총 {len(sub_df)}개 제품)")
 
             f_c1, f_c2 = st.columns([3.5, 6.5])
             with f_c1:
                 vendor_opts = ["전체 업체 보기"] + count_view_df["외부생산업체명"].tolist()
                 sel_v_tab2 = st.selectbox("🏢 특정 업체 생산 제품만 모아보기:", options=vendor_opts)
             with f_c2:
-                kw_tab2 = st.text_input("🔍 제품명 · 원재료명 · 알레르기 성분 검색 (쉼표로 다중 검색 가능, 예: 참깨, 아몬드, 두유):")
+                kw_tab2 = st.text_input("🔍 제품명 · 식품유형 · 알레르기 성분 검색 (쉼표로 다중 검색 가능, 예: 참깨, 아몬드, 굴):")
 
             prod_view_df = sub_df.copy()
             if sel_v_tab2 != "전체 업체 보기":
@@ -1349,7 +1244,8 @@ else:
                     prod_view_df["외부생산업체명"].astype(str).str.contains(pat, regex=True, na=False) |
                     prod_view_df["제품명"].astype(str).str.contains(pat, regex=True, na=False) |
                     prod_view_df["식품유형"].astype(str).str.contains(pat, regex=True, na=False) |
-                    prod_view_df["원재료명(표시사항)"].astype(str).str.contains(pat, regex=True, na=False) |
+                    prod_view_df["현행알레르기_함유(22종)"].astype(str).str.contains(pat, regex=True, na=False) |
+                    prod_view_df["신규알레르기_함유(4종)"].astype(str).str.contains(pat, regex=True, na=False) |
                     prod_view_df["최종알레르기_함유표시"].astype(str).str.contains(pat, regex=True, na=False) |
                     prod_view_df["공통혼입_최종표기문구"].astype(str).str.contains(pat, regex=True, na=False)
                 ]
@@ -1357,8 +1253,8 @@ else:
             export_prod_df = prod_view_df[SUBMISSION_HEADERS].copy()
 
             html_prod_df = prod_view_df.copy()
-            html_prod_df["기존알레르기_함유"] = html_prod_df["기존알레르기_함유"].apply(clean_allergen_text)
-            html_prod_df["신규알레르기_함유"] = html_prod_df["신규알레르기_함유"].apply(clean_allergen_text).apply(highlight_new_allergens)
+            html_prod_df["현행알레르기_함유(22종)"] = html_prod_df["현행알레르기_함유(22종)"].apply(clean_allergen_text)
+            html_prod_df["신규알레르기_함유(4종)"] = html_prod_df["신규알레르기_함유(4종)"].apply(clean_allergen_text).apply(highlight_new_allergens)
             html_prod_df["최종알레르기_함유표시"] = html_prod_df["최종알레르기_함유표시"].apply(highlight_new_allergens)
             html_prod_df["공통혼입_최종표기문구"] = html_prod_df["공통혼입_최종표기문구"].apply(highlight_new_allergens)
 
@@ -1366,9 +1262,8 @@ else:
                 "외부생산업체명",
                 "제품명",
                 "식품유형",
-                "원재료명(표시사항)",
-                "기존알레르기_함유",
-                "신규알레르기_함유",
+                "현행알레르기_함유(22종)",
+                "신규알레르기_함유(4종)",
                 "최종알레르기_함유표시",
                 "공통혼입_최종표기문구",
                 "제출일시"
@@ -1391,9 +1286,9 @@ else:
             )
 
             st.download_button(
-                label=f"📥 조회된 제품별 표시사항 전체 명단 다운로드 ({len(export_prod_df)}건 / CSV)",
+                label=f"📥 조회된 제품별 알레르기 전체 명단 다운로드 ({len(export_prod_df)}건 / CSV)",
                 data=convert_df_to_csv(export_prod_df),
-                file_name="외부생산업체_전체제품_표시사항_명단.csv",
+                file_name="외부생산업체_전체제품_알레르기_명단.csv",
                 mime="text/csv"
             )
 
@@ -1401,8 +1296,8 @@ else:
     # [탭 3] 업체별 공통 혼입문구 한눈에 보기
     # ==========================================================
     with admin_tab3:
-        st.markdown("### 🔄 업체별 공통 혼입문구(기존 / 신규 4종 / 제거 / 최종 표기문구) 비교표")
-        st.caption("각 외부생산업체가 공통 혼입문구를 어떻게 표기하는지, 신규 4종 추가 및 기존 항목 제거 내역을 업체당 1줄로 한눈에 확인합니다.")
+        st.markdown("### 🔄 업체별 공통 혼입문구(1. 최신 혼입 22종 / 2. 신규 추가 4종 / 최종 표기문구) 비교표")
+        st.caption("각 외부생산업체가 공통 혼입문구를 어떻게 표기하는지, 최신 혼입 항목과 신규 4종 추가 내역을 업체당 1줄로 한눈에 확인합니다.")
 
         if sub_vendor_summary_df.empty:
             st.info("아직 제출된 업체 데이터가 없습니다.")
@@ -1419,16 +1314,15 @@ else:
             c_view = sub_vendor_summary_df.copy()
             if cross_filter.startswith("신규 4종"):
                 c_view = c_view[
-                    c_view["2. 신규(4종) 추가"].apply(has_any_new4) |
+                    c_view["2. 신규 추가(4종)"].apply(has_any_new4) |
                     c_view["최종 공통 혼입 표시문구"].apply(has_any_new4)
                 ]
 
             cross_cols = [
                 "외부생산업체명",
                 "생산 제품 수",
-                "1. 기존 혼입",
-                "2. 신규(4종) 추가",
-                "3. 제거 항목",
+                "1. 최신 혼입(22종)",
+                "2. 신규 추가(4종)",
                 "최종 공통 혼입 표시문구",
                 "최근 제출일시"
             ]
@@ -1436,9 +1330,8 @@ else:
             export_cross_df = c_view[cross_cols].copy()
 
             html_cross_df = export_cross_df.copy()
-            html_cross_df["1. 기존 혼입"] = html_cross_df["1. 기존 혼입"].apply(clean_allergen_text)
-            html_cross_df["2. 신규(4종) 추가"] = html_cross_df["2. 신규(4종) 추가"].apply(clean_allergen_text).apply(highlight_new_allergens)
-            html_cross_df["3. 제거 항목"] = html_cross_df["3. 제거 항목"].apply(clean_allergen_text)
+            html_cross_df["1. 최신 혼입(22종)"] = html_cross_df["1. 최신 혼입(22종)"].apply(clean_allergen_text)
+            html_cross_df["2. 신규 추가(4종)"] = html_cross_df["2. 신규 추가(4종)"].apply(clean_allergen_text).apply(highlight_new_allergens)
             html_cross_df["최종 공통 혼입 표시문구"] = html_cross_df["최종 공통 혼입 표시문구"].apply(highlight_new_allergens)
 
             st.markdown(
